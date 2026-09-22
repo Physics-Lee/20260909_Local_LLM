@@ -1,0 +1,17 @@
+[Unit]
+Description=vLLM server (Qwen3-8B-AWQ)
+After=network.target
+
+[Service]
+User=ubuntu
+Environment=CUDA_HOME=/home/ubuntu/miniconda3/envs/vllm
+Environment=PATH=/home/ubuntu/miniconda3/envs/vllm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=VLLM_USE_V2_MODEL_RUNNER=0
+Environment=LIBRARY_PATH=/home/ubuntu/miniconda3/envs/vllm/lib:/home/ubuntu/miniconda3/envs/vllm/targets/x86_64-linux/lib:/usr/lib/wsl/lib
+Environment=CPATH=/home/ubuntu/miniconda3/envs/vllm/include:/home/ubuntu/miniconda3/envs/vllm/targets/x86_64-linux/include
+ExecStart=/home/ubuntu/miniconda3/envs/vllm/bin/vllm serve /home/ubuntu/models/qwen3.5-4b --gpu-memory-utilization 0.85 --max-model-len 8192 --enforce-eager
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

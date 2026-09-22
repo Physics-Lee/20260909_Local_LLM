@@ -1,0 +1,13 @@
+[Unit]
+Description=llama.cpp server (Qwen3.8-27B GGUF)
+After=network.target
+
+[Service]
+User=ubuntu
+Environment=LD_LIBRARY_PATH=/home/ubuntu/miniconda3/envs/vllm/lib:/home/ubuntu/miniconda3/envs/vllm/targets/x86_64-linux/lib:/usr/lib/wsl/lib
+ExecStart=/home/ubuntu/llama.cpp/build/bin/llama-server -m /home/ubuntu/models/qwen3.8-27b-gguf/Qwen3.8-27B-UD-IQ3_XXS.gguf --port 8001 -ngl 999 -c 32768 -ctk q8_0 -ctv q8_0 --jinja --alias qwen3.8-27b
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

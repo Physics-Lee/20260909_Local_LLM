@@ -1,0 +1,5 @@
+# Downloaded model weights (large binaries)
+models/
+
+# Stray download artifacts
+wget-log

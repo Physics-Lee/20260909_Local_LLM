@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>本地 LLM 折腾全记录 — RTX 4090 Laptop 16GB</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .tag{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600;margin-right:.3rem}
+  .tag.ok{background:rgba(74,222,128,.15);color:var(--green)}
+  .tag.no{background:rgba(248,113,113,.15);color:var(--red)}
+  .tag.wip{background:rgba(251,191,36,.15);color:var(--amber)}
+  .toc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;margin:1.5rem 0;columns:2;column-gap:2rem}
+  .toc a{color:var(--accent);text-decoration:none;display:block;margin:.25rem 0}
+  .toc a:hover{text-decoration:underline}
+  .muted{color:var(--muted);font-size:.88rem}
+  .big{font-size:1.5rem;font-weight:700;color:#fff}
+  .kpi{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+  .kpi .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center}
+  .kpi .box .v{font-size:1.6rem;font-weight:700;color:var(--accent)}
+  .kpi .box .l{font-size:.85rem;color:var(--muted)}
+  blockquote{border-left:3px solid var(--purple);padding:.3rem 1rem;margin:.8rem 0;color:var(--text);background:rgba(192,132,252,.06);border-radius:0 6px 6px 0}
+  @media print{ body{background:#fff;color:#000} .toc{columns:2} }
+</style>
+</head>
+<body>
+
+<h1>本地 LLM 折腾全记录
+  <span class="sub">RTX 4090 Laptop 16GB · 32GB RAM · Windows 11 + WSL2 · 2026-09</span>
+</h1>
+
+<div class="toc">
+  <a href="#s1">1. 硬件与环境</a>
+  <a href="#s2">2. 引擎三连：vLLM / SGLang / llama.cpp</a>
+  <a href="#s3">3. 模型可行性判决</a>
+  <a href="#s4">4. 数学问答实测（巴塞尔四连）</a>
+  <a href="#s5">5. 基准测试：GSM8K / MATH / AIME / CMATH</a>
+  <a href="#s6">6. 思考模式实验与结论修正</a>
+  <a href="#s7">7. 量化 vs 原生：到底差多少</a>
+  <a href="#s8">8. 硬件番外：5090 禁运与三平台对比</a>
+  <a href="#s9">9. 踩坑全集</a>
+  <a href="#s10">10. 最终建议与文件索引</a>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 id="s1"><span class="no">01</span>硬件与环境</h2>
+<div class="kpi">
+  <div class="box"><div class="v">16GB</div><div class="l">RTX 4090 Laptop（130W）</div></div>
+  <div class="box"><div class="v">24GB</div><div class="l">WSL2 内存（.wslconfig 调整）</div></div>
+  <div class="box"><div class="v">14.7GB</div><div class="l">实际可用显存（桌面占 1.3G）</div></div>
+  <div class="box"><div class="v">2 个</div><div class="l">推理引擎（vLLM / llama.cpp）</div></div>
+</div>
+<ul>
+  <li>WSL2 + Ubuntu 26.04，systemd 启用；Miniconda（清华源），Python 3.12 环境 <code>vllm</code> 与 <code>sglang</code> 分离</li>
+  <li>模型源：ModelScope（hf-mirror 不稳定）；pip/conda：清华镜像</li>
+  <li>NVIDIA 驱动直通 WSL（595.79 / CUDA 13.2），容器内只需装 conda 级 nvcc，无需完整 toolkit</li>
+  <li>系统服务化：<code>vllm.service</code>（端口 8000）与 <code>llama.service</code>（端口 8001），<b>二者不可同开</b>（抢显存）</li>
+</ul>
+
+<!-- ============ 2 ============ -->
+<h2 id="s2"><span class="no">02</span>引擎三连：vLLM / SGLang / llama.cpp</h2>
+<table>
+  <tr><th>引擎</th><th>版本</th><th>定位</th><th>结果</th></tr>
+  <tr><td>vLLM</td><td>0.28.0</td><td>高吞吐服务（连续批处理、OpenAI API）</td><td><span class="tag ok">主力</span>需 4 项 WSL 补丁（见坑集）</td></tr>
+  <tr><td>SGLang</td><td>0.5.19</td><td>备选引擎</td><td><span class="tag no">弃用</span>对 GDN 架构的 offload 同样失败，无独有优势</td></tr>
+  <tr><td>llama.cpp</td><td>自编译 CUDA（b202509+）</td><td>GGUF + 消费级混合推理</td><td><span class="tag ok">破局者</span>唯一能在 16GB 跑 27B 的路径</td></tr>
+</table>
+<p class="muted">vLLM 关键补丁：<code>VLLM_USE_V2_MODEL_RUNNER=0</code>（WSL UVA bug）、<code>--enforce-eager</code>（inductor combo-kernel 崩溃）、vllm 环境内补装 <code>libcurand-dev / libcublas-dev</code> 并配 <code>LIBRARY_PATH/CPATH</code>。</p>
+
+<!-- ============ 3 ============ -->
+<h2 id="s3"><span class="no">03</span>模型可行性判决</h2>
+<table>
+  <tr><th>模型</th><th>格式</th><th>大小</th><th>结论</th><th>原因</th></tr>
+  <tr><td>Qwen3.5-4B</td><td>BF16</td><td>8.8G</td><td><span class="tag ok">✓</span> 全显存</td><td>多模态、非思考基准最强性价比</td></tr>
+  <tr><td>Qwen3-8B-AWQ</td><td>Int4</td><td>5.7G</td><td><span class="tag ok">✓</span> 全显存</td><td>验证 4bit 路线</td></tr>
+  <tr><td>Qwen3-14B-AWQ</td><td>Int4</td><td>9.4G</td><td><span class="tag ok">✓</span> 全显存</td><td>思考模式质量上限</td></tr>
+  <tr><td>Qwen3-4B（旧）</td><td>BF16</td><td>7.6G</td><td><span class="tag ok">✓</span></td><td>被 3.5-4B 取代，无使用价值</td></tr>
+  <tr><td>Qwen3.8-27B</td><td>GGUF IQ3_XXS (3.0bpw)</td><td>10.9G</td><td><span class="tag ok">✓</span> llama.cpp</td><td>约 30 t/s；必须 8K ctx（32K 掉速 8 倍）</td></tr>
+  <tr><td>Qwen3.5-9B</td><td>BF16</td><td>19G</td><td><span class="tag no">✗</span></td><td>差约 5GB；无官方量化；offload 撞 Triton bug</td></tr>
+  <tr><td>Qwen3.8-27B-AWQ</td><td>Int4 (20G)</td><td>20G</td><td><span class="tag no">✗</span></td><td>vLLM: GDN Triton 不支持 offload；SGLang: 张量跨设备报错</td></tr>
+  <tr><td>Qwen3.5-35B-A3B-GPTQ</td><td>Int4 (23G)</td><td>23G</td><td><span class="tag no">✗</span></td><td>注意力层过了，死在 MoE marlin kernel（b_scales 不在 GPU）</td></tr>
+</table>
+<div class="callout bad">
+<b>核心死结：</b>Qwen3.5/3.8 系列的 GDN 线性注意力与 MoE 定制 kernel（Triton/Marlin）<b>均不支持从 CPU 内存读取权重</b>。
+vLLM 与 SGLang 的 <code>--cpu-offload-gb</code> 只对普通 nn.Linear 有效。因此该架构下「权重装不进显存 = 完全跑不了」，
+不存在 N 卡传统上的「分层 offload 慢慢磨」退路。
+</div>
+<div class="callout good">
+<b>破局逻辑：</b>llama.cpp + IQ3_XXS 极限量化把 27B 权重压到 10.9GB，整个模型塞进显存，offload 问题直接消失。
+代价：3.0bpw 的知识幻觉率明显上升（见 §4）。
+</div>
+
+<!-- ============ 4 ============ -->
+<h2 id="s4"><span class="no">04</span>数学问答实测：巴塞尔问题四连</h2>
+<p>同一道题「如何证明巴塞尔问题（∑1/n² = π²/6）」投喂四个模型，结果差异极具教育意义：</p>
+<table>
+  <tr><th>模型</th><th>模式</th><th>证法</th><th>正确性</th><th>典型错误</th></tr>
+  <tr><td>Qwen3-8B</td><td>关思考</td><td>傅里叶级数</td><td class="bad">✗ 4 处硬伤</td><td>丢 (-1)^n 因子、代错点、π²/3÷4 算成 π²/6、把提出者说成费马</td></tr>
+  <tr><td>Qwen3-14B-AWQ</td><td>开思考</td><td>欧拉无穷乘积法</td><td class="good">✓ 全对</td><td>无；思维链中<b>自行发现并纠正</b>了 x=0 代入的错误</td></tr>
+  <tr><td>Qwen3.5-4B</td><td>开思考</td><td>欧拉法 + 傅里叶 + 初等</td><td class="warn">⚠ 主线对支线错</td><td>Parseval 公式写错，方法三代数推导有误</td></tr>
+  <tr><td>Qwen3.8-27B</td><td>关思考</td><td>f(x)=x + Parseval（最优雅）</td><td class="good">✓ 证明正确</td><td>历史错误：提出者编成「彼得·格罗兹」</td></tr>
+</table>
+<h3>调和级数发散（追问 27B）</h3>
+<p>三种证法（奥雷斯姆分组、积分判别、柯西凝聚）<b>结论全对</b>，但把分组法归给欧拉（实为 14 世纪奥雷斯姆），且正文残留「等等，让我仔细检查」的草稿痕迹。</p>
+<h3>巴塞尔 ↔ 黎曼猜想（追问 27B）</h3>
+<p>结构完整：ζ 函数起源 → 解析延拓与函数方程 → 零点分布 → 欧拉乘积与素数分布 → 随机矩阵理论。函数方程公式正确。<b>但再次编造历史</b>（「彼得·伯努利 1735 年提出」）。</p>
+<div class="callout warn">
+<b>规律总结（IQ3 量化的能力画像）：</b>数学推理框架几乎无损，但<b>长尾事实稳定幻觉</b>——同一个史实三次给出三个不同的错误答案。量化 3bit 先打穿的是低频知识存储，不是推理结构。低频事实类输出必须外部核查。
+</div>
+
+<!-- ============ 5 ============ -->
+<h2 id="s5"><span class="no">05</span>基准测试（非思考、贪心、统一条件）</h2>
+<p class="muted">数据集：GSM8K 抽 300 / MATH-500 抽 250 / AIME24 全 30 / AIME25 全 15（hf-mirror 直下 parquet）。评分：\boxed{} 提取 + 数值/分数/sympy 等价。</p>
+<table>
+  <tr><th>模型</th><th>GSM8K</th><th>MATH-500</th><th>AIME24</th><th>AIME25</th><th>CMATH 300</th></tr>
+  <tr><td>Qwen3.5-4B (BF16)</td><td>92.7%</td><td>75.2%</td><td class="good"><b>30.0%</b></td><td class="good"><b>33.3%</b></td><td>97.0%</td></tr>
+  <tr><td>Qwen3-8B-AWQ</td><td>91.0%</td><td>71.6%</td><td>23.3%</td><td>13.3%</td><td>97.7%</td></tr>
+  <tr><td>Qwen3-14B-AWQ</td><td>90.7%</td><td>75.2%</td><td>20.0%</td><td>26.7%</td><td class="good"><b>98.3%</b></td></tr>
+  <tr><td>Qwen3.8-27B IQ3 (GGUF)</td><td class="good"><b>93.7%</b></td><td class="good"><b>75.6%</b></td><td>20.0%</td><td>26.7%</td><td>97.3%</td></tr>
+</table>
+<h3>对应中国教育水平</h3>
+<ul>
+  <li><b>GSM8K</b>：小学高年级～初一应用题（第一题：打字速度求三次平均值）→ 各模型 91–94%，符合预期</li>
+  <li><b>MATH-500</b>：中考压轴～高联一试（第一题：化简 tan100°+4sin100°）→ 72–76%，约「中上水平高中生」</li>
+  <li><b>AIME</b>：高联初赛/一试（第一题：Aya 行走+咖啡店参数方程）→ 13–33%，约「竞赛培训过的尖子生，不稳定」</li>
+  <li><b>CMATH</b>：中国小学 1–6 年级（evalscope 版）→ 97–98%，全部接近满分</li>
+</ul>
+
+<!-- ============ 6 ============ -->
+<h2 id="s6"><span class="no">06</span>思考模式实验与结论修正</h2>
+<h3>实验二：思考 vs 非思考（AIME24/AIME25，官方采样参数）</h3>
+<table>
+  <tr><th>模型</th><th>非思考</th><th>思考</th><th>备注</th></tr>
+  <tr><td>Qwen3-14B-AWQ</td><td>20.0%</td><td class="good"><b>50.0%</b></td><td>×2.5 —— 「14B 主场在思考模式」坐实</td></tr>
+  <tr><td>Qwen3.8-27B GGUF</td><td>20.0%</td><td class="good"><b>43.3%</b></td><td>AIME25：26.7% → 33.3%；单路顺序跑 4 小时零错误</td></tr>
+</table>
+<h3>实验三：Qwen3.5-4B AIME24 全条件矩阵</h3>
+<table>
+  <tr><th>条件</th><th>得分</th><th>说明</th></tr>
+  <tr><td>非思考 + 4K token（贪心）</td><td>30.0%</td><td>初测</td></tr>
+  <tr><td>思考 + 贪心 + 32K token</td><td>36.7%</td><td>27/30 思维链截断</td></tr>
+  <tr><td>思考 + 官方采样 + 32K（单次）</td><td>≈70%</td><td>由救援实验推算：贪心失败的 19 题重采样救回 10 题</td></tr>
+  <tr><td>思考 + 官方采样 + 16K × 4 次（avg@4）</td><td>27.5%</td><td>pass@4 = 40%；16K 预算下截断严重</td></tr>
+  <tr><td>「官方发布口径」</td><td>~87–93%</td><td>avg@64 采样 + 32–82K token 预算；本地不可复现</td></tr>
+</table>
+<h3>思考模型速度实测</h3>
+<ul>
+  <li>27B GGUF 单路思考：33 t/s，AIME24 全套 2.7 小时（30 题 × 平均 7K token 思维链）</li>
+  <li>3.5-4B vLLM 16 并发思考：420 t/s 聚合，avg@4 全套 88 分钟（120 次生成）</li>
+  <li>3.5-4B 是 27B 的<b>综合效率约 8 倍</b>（速度 × 并发），精度换时间自己权衡</li>
+</ul>
+<div class="callout bad">
+<b>思考模型的贪心陷阱（今晚最重要的教训）：</b>同为思考模式 + 32K 预算，贪心解码 36.7% vs 官方采样参数约 70%——
+temperature=0 会让 RL 训练的推理模型陷入重复循环（单次输出可吞 3 万+ token）。所有 RL 思考模型推理时<b>必须使用官方采样参数</b>，
+贪心解码的基准分数会严重低估真实能力。另：官方「90%」口径是 avg@64 采样 + 32–82K 预算，我们 avg@4+16K 只到 27.5%，
+即便如此单次采样期望（约 65–70%）已远高于早期误测的 30%。
+</div>
+<div class="callout warn">
+<b>27B 思考的工程坑：</b>并发 ≥2 触发 llama.cpp GDN kernel SEGV / RAM 峰值 19.7GB 被 OOM（24GB WSL 内存也会吃穿），
+必须 <code>--conc 1</code> 顺序跑（单请求稳定 35 t/s）。另外 llama.cpp 的 <code>--reasoning-budget</code> 旗标对该模板无效，
+需在请求体传 <code>chat_template_kwargs</code>。
+</div>
+
+<!-- ============ 7 ============ -->
+<h2 id="s7"><span class="no">07</span>量化 vs 原生：到底差多少</h2>
+<table>
+  <tr><th>位宽</th><th>一般规律</th><th>实测印证</th></tr>
+  <tr><td>8bit (FP8)</td><td>基本无损（&lt;0.5%）</td><td>KV cache 用 FP8 无感知</td></tr>
+  <tr><td class="good">4bit (AWQ/GPTQ)</td><td class="good">接近无损（0–2 分，噪声内）</td><td>8B-AWQ 成绩与官方 8B 非思考报告值重合</td></tr>
+  <tr><td class="warn">3bit (IQ3_XXS ≈3.0bpw)</td><td class="warn">推理保持，长尾知识放血</td><td>27B 数学基准四模型最高，但史实三次三样地编造</td></tr>
+  <tr><td class="bad">2bit</td><td class="bad">崩溃（不微调不可用）</td><td>未测（论文结论：LLaMA3 比 LLaMA2 崩得更狠）</td></tr>
+</table>
+<p><b>原理直觉</b>：量化保留「主干模式」（推理链、语法），低频事实分散在小权重里最先被噪声淹没——
+所以「推理在、知识坏」。且越新的模型信息密度越高，对量化越敏感（LLaMA3 比 LLaMA2 掉得多，Qwen3.5/3.8 同理）。
+另有复合效应：低 bit 噪声在数千 token 思维链中累积，短回答看不出，长推理放大误差。</p>
+<p><b>实操排序</b>：AWQ/GPTQ-Int4 首选 → 3bit 仅在「不跑就没了」时用并配事实校验 → 2bit 别碰 → FP8 需 24GB 级显存。</p>
+
+<!-- ============ 8 ============ -->
+<h2 id="s8"><span class="no">08</span>硬件番外：5090 禁运与三平台对比</h2>
+<ul>
+  <li><b>5090 Laptop = 24GB</b>（不是 16GB），因出口管制不在大陆销售；国内游戏本旗舰顶配 RTX 5080（16GB）——
+      与上代 4090 被禁后国内顶配停在 4080 完全同构。<b>大陆能买到的最强游戏本显存恰好就是 16GB</b>。</li>
+  <li><b>你的 32GB 内存帮不上 GPU</b>：分离式架构下权重必须待在显存，CPU 内存走 PCIe（32GB/s）比显存（448GB/s）慢 14 倍。
+      统一内存平台（Strix Halo / Apple）没有这道墙。</li>
+</ul>
+<table>
+  <tr><th></th><th>NVIDIA 笔记本（本机）</th><th>AMD Strix Halo</th><th>Apple M4 Max</th></tr>
+  <tr><td>GPU 可用容量</td><td>16GB 硬上限</td><td>16–128GB 可调</td><td>36–128GB 统一</td></tr>
+  <tr><td>显存带宽</td><td>448 GB/s</td><td>256 GB/s</td><td class="good">546 GB/s</td></tr>
+  <tr><td>GPU 算力 (FP16)</td><td class="good">~200 TFLOPS</td><td>~15–20 TFLOPS</td><td>~40 TFLOPS</td></tr>
+  <tr><td>能跑多大</td><td>~27B GGUF 硬塞</td><td class="good">70B Q4</td><td class="good">70B Q4（20–30 t/s）</td></tr>
+  <tr><td>软件生态</td><td class="good">CUDA 王座，一切优化最先落地</td><td>llama.cpp/Vulkan 可用，vLLM 残废</td><td>MLX 优雅，无 CUDA</td></tr>
+  <tr><td>适合</td><td>≤30B 高速推理 + 折腾框架</td><td>大模型慢跑</td><td>大模型 + 省心省电</td></tr>
+</table>
+<p><b>为什么 ≤30B 还是 N 卡王</b>：预填充拼算力（200 vs 40 vs 20 TFLOPS），解码拼带宽，kernel 优化（Marlin/FlashInfer/连续批处理）
+全部 CUDA 先行——三层优势自我强化。统一内存赢「能跑多大」，输「跑得多快」。</p>
+
+<!-- ============ 9 ============ -->
+<h2 id="s9"><span class="no">09</span>踩坑全集（16 条军规）</h2>
+<ol>
+  <li>Windows 桌面占 1.3GB 显存 → 利用率 ≤0.85（0.92 启动失败）</li>
+  <li>vLLM V2 runner WSL 报 UVA 错 → <code>VLLM_USE_V2_MODEL_RUNNER=0</code></li>
+  <li>torch.compile combo-kernel WSL 崩 → <code>--enforce-eager</code></li>
+  <li>FlashInfer JIT 缺 curand.h / cublas → conda 补 <code>libcurand-dev libcublas-dev</code> + <code>LIBRARY_PATH/CPATH</code></li>
+  <li>WSL 闲置关闭杀后台 → 长任务一律 systemd，别 nohup</li>
+  <li>WSL 重启后 vllm+llama 双服务自启抢显存 → 评测前先检查 <code>systemctl is-active</code></li>
+  <li>GDN/MoE 架构不支持 CPU offload → 权重装不下 = 跑不了，别试</li>
+  <li>llama.cpp 27B：32K ctx 掉速 8 倍 → 用 8K（思考用 16K 并降并发）</li>
+  <li>llama.cpp 并发思考触发 SEGV + RAM OOM → <code>--conc 1</code></li>
+  <li>思考模型禁用贪心解码 → 官方采样参数（temp=1.0, top_p=0.95, presence_penalty=1.5）</li>
+  <li>请求 <code>max_tokens</code> 不得超过服务 <code>--max-model-len</code>，否则 400</li>
+  <li>llama.cpp <code>--reasoning-budget</code> 对 Qwen3.8 模板无效 → 用 <code>chat_template_kwargs</code></li>
+  <li>纯数字用户名（70706）不能作 WSL 用户名 → 用 ubuntu</li>
+  <li>conda 默认源国内不可用 → 全套清华镜像；数据集 hf-mirror 直连 curl parquet</li>
+  <li>root 跑过的输出文件 ubuntu 写不进（权限）→ 评测统一用户执行</li>
+  <li>WSL 磁盘 vhdx 只增不减 → 删模型后需 <code>Optimize-VHD</code> 才还空间给 Windows</li>
+</ol>
+
+<!-- ============ 10 ============ -->
+<h2 id="s10"><span class="no">10</span>最终建议与文件索引</h2>
+<div class="callout good">
+<b>日常使用推荐</b>：Qwen3.8-27B GGUF（端口 8001，质量与知识检索辅助）↔ Qwen3.5-4B（端口 8000，快、多模态）。
+需要可靠数学证明时切 14B-AWQ + 思考模式。数学类任务一律用采样参数，别用贪心。
+</div>
+<table>
+  <tr><th>文件</th><th>说明</th></tr>
+  <tr><td><code>README.md</code></td><td>环境全档案：服务启停、模型清单、16 条坑、评测用法</td></tr>
+  <tr><td><code>vllm.service / llama.service</code></td><td>systemd 服务母本（/etc/systemd/system/ 为生效版）</td></tr>
+  <tr><td><code>bench.py</code></td><td>评测框架（并发、思考开关、官方采样、\boxed{} 评分）</td></tr>
+  <tr><td><code>run_bench_model.sh / run_cmath.sh / swap_vllm.sh</code></td><td>换模型/跑分一键脚本</td></tr>
+  <tr><td>WSL <code>~/bench/r_*.json</code></td><td>全部原始评测数据</td></tr>
+  <tr><td>WSL <code>~/models/</code></td><td>模型库（safetensors + GGUF，共约 90G）</td></tr>
+</table>
+<p class="muted" style="margin-top:2rem">生成于 2026-09-15，最终更新 2026-09-21 · 所有数据均来自本机实测 · 全部实验已完成</p>
+
+</body>
+</html>
