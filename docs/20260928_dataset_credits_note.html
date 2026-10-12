@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数学数据集上传者致谢笔记 — 他们都是人类之光</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .tag{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600;margin-left:.3rem;vertical-align:middle}
+  .tag.ok{background:rgba(74,222,128,.15);color:var(--green)}
+  .toc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;margin:1.5rem 0;columns:2;column-gap:2rem}
+  .toc a{color:var(--accent);text-decoration:none;display:block;margin:.25rem 0}
+  .toc a:hover{text-decoration:underline}
+  .muted{color:var(--muted);font-size:.88rem}
+  .big{font-size:1.5rem;font-weight:700;color:#fff}
+  .kpi{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+  .kpi .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center}
+  .kpi .box .v{font-size:1.6rem;font-weight:700;color:var(--accent)}
+  .kpi .box .l{font-size:.85rem;color:var(--muted)}
+  blockquote{border-left:3px solid var(--purple);padding:.3rem 1rem;margin:.8rem 0;color:var(--text);background:rgba(192,132,252,.06);border-radius:0 6px 6px 0}
+  a{color:var(--accent)}
+  .paper{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.7rem 1rem;margin:.5rem 0;font-size:.92rem}
+  .paper .t{color:#fff;font-weight:600}
+  @media print{ body{background:#fff;color:#000} }
+</style>
+</head>
+<body>
+
+<h1>数学数据集上传者致谢笔记
+  <span class="sub">GSM8K · MATH-500 · AIME 全家桶 · Omni-MATH · OlympiadBench · 高考 · SVAMP · CMATH —— 谁把题搬上来的 · 2026-09-28 v2（补记新增数据集）</span>
+</h1>
+
+<div class="kpi">
+  <div class="box"><div class="v">13</div><div class="l">数据源（HF ×12 + ModelScope ×1）</div></div>
+  <div class="box"><div class="v">11</div><div class="l">上传者 / 组织</div></div>
+  <div class="box"><div class="v">10</div><div class="l">关联论文（arXiv 编号已核实）</div></div>
+  <div class="box"><div class="v">小学→奥赛</div><div class="l">难度谱系全覆盖（题库 1983–2026）</div></div>
+</div>
+
+<div class="toc">
+  <a href="#s1">1. 为什么写这篇</a>
+  <a href="#s2">2. 数据源总览</a>
+  <a href="#s3">3. 逐家致谢</a>
+  <a href="#s4">4. 备选回退源</a>
+  <a href="#s5">5. 速度即正义：一道时间线</a>
+  <a href="#s6">6. 论文引用清单</a>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 id="s1"><span class="no">01</span>为什么写这篇</h2>
+<p>本仓库的整个评测流水线——<code>dl_*.sh</code> 下载、<code>prep_*.py</code> 切题、<code>bench.py</code> 打分——跑的每一道题，都不是天上掉下来的。有人在论文里构造了数据集，有人在比赛结束几天内把真题一道道转录校对后传上 Hugging Face，有人整理了横跨四十年的题库，全部<b class="good">免费、公开</b>。没有他们，本地跑分无从谈起。这篇笔记把 <code>code/data/dl_data.sh</code> 和 <code>dl_cmath.sh</code> 里出现的每一个仓库 ID 背后的名字记下来。</p>
+
+<blockquote>一句话结论：我们的 benchmark 站在一群「考完试就抢着把卷子整理成标准数据集」的研究者和社区贡献者的肩膀上。他们都是人类之光。</blockquote>
+
+<!-- ============ 2 ============ -->
+<h2 id="s2"><span class="no">02</span>数据源总览</h2>
+<table>
+  <tr><th>WSL 路径（raw）</th><th>仓库 ID</th><th>上传者</th><th>任务文件（~/bench/tasks/）</th><th>关联论文</th></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/gsm8k.parquet</code></td><td><code>openai/gsm8k</code></td><td>OpenAI</td><td><code>gsm8k300</code>（抽 300）</td><td>GSM8K 论文（2021）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/math500.jsonl</code></td><td><code>HuggingFaceH4/MATH-500</code></td><td>Hugging Face H4</td><td><code>math250</code>（抽 250）</td><td>MATH（2021）+ Let's Verify（2023）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/aime24.parquet</code></td><td><code>HuggingFaceH4/aime_2024</code></td><td>Hugging Face H4</td><td><code>aime24</code>（30 题）</td><td>—（社区转录）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/aime22_24.parquet</code></td><td><code>AI-MO/aimo-validation-aime</code></td><td>AI-MO</td><td><code>aime22</code>、<code>aime23</code>、<code>aime22_24</code>（90 题）</td><td>—（AIMO Prize 配套）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/aime25.parquet</code></td><td><code>yentinglin/aime_2025</code></td><td>Yen-Ting Lin（林彦廷）</td><td><code>aime25</code></td><td>—（社区转录）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/amc.parquet</code></td><td><code>AI-MO/aimo-validation-amc</code></td><td>AI-MO</td><td><code>amc83</code>（83 题）</td><td>—（AIMO Prize 配套）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/aime83_24.csv</code></td><td><code>di-zhang-fdu/AIME_1983_2024</code></td><td>di-zhang-fdu（个人）</td><td><code>aime83_24</code>、<code>aime83_24_250</code>（抽 250）</td><td>—（社区整理）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/aime26.parquet</code></td><td><code>MathArena/aime_2026</code></td><td>ETH SRI Lab + INSAIT</td><td><code>aime26</code></td><td>MathArena（2025/2026）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/omni.jsonl</code></td><td><code>KbsdJames/Omni-MATH</code></td><td>Omni-MATH 项目组</td><td><code>omni</code>（4,419 题）、<code>omni250</code>（抽 250）</td><td>Omni-MATH（2024）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/olymp_{en,zh_comp,zh_cee}.parquet</code></td><td><code>Hothan/OlympiadBench</code></td><td>OlympiadBench 项目组（清华）</td><td><code>olymp</code>、<code>olymp_zh_comp</code>、<code>olymp_zh_cee</code>（各含 250 抽样）</td><td>OlympiadBench（2024）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/gaokao.parquet</code></td><td><code>hails/agieval-gaokao-mathqa</code></td><td>HF 维护（AGIEval 原数据）</td><td><code>gaokao</code>（唯一选择题任务）</td><td>AGIEval（2023）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/svamp_test.parquet</code></td><td><code>ChilleD/SVAMP</code></td><td>社区上传（原作者数据）</td><td><code>svamp300</code></td><td>SVAMP（2021）</td></tr>
+  <tr><td><code>/home/ubuntu/bench/raw/cmath/</code></td><td><code>evalscope/cmath</code>（ModelScope）</td><td>CMATH 原作者 + evalscope 镜像</td><td><code>cmath300</code>（抽 300）</td><td>CMATH（2023）</td></tr>
+</table>
+<p class="muted">下载渠道：Hugging Face 走 <code>hf-mirror.com</code> 镜像（README §数据下载），CMATH 走 ModelScope 并重试 20 次（当年下载经常超时）。</p>
+<p class="muted">WSL 落盘路径：原始文件统一在 <code>/home/ubuntu/bench/raw/</code>（<code>dl_data.sh</code> 开头 <code>mkdir -p &amp;&amp; cd</code> 的目标目录），CMATH 在子目录 <code>raw/cmath/</code>（<code>prep_cmath.py</code> 实际读的是其中的 <code>cmath_test.jsonl</code>）；任务文件由 <code>prep_*.py</code> 统一生成在 <code>/home/ubuntu/bench/tasks/&lt;task&gt;.jsonl</code>（表头「任务文件」列的名字即对应此处的 <code>&lt;task&gt;</code>）。Windows 侧可在资源管理器地址栏输入 <code>\\wsl$\&lt;发行版&gt;\home\ubuntu\bench</code> 直达同一目录。</p>
+
+<!-- ============ 3 ============ -->
+<h2 id="s3"><span class="no">03</span>逐家致谢</h2>
+
+<div class="card">
+<h3>① OpenAI —— GSM8K</h3>
+<p><b>GSM8K = Grade School Math 8K</b>，约 8,500 道小学水平英文数学应用题（本仓库用其 1,319 题的测试集）。这个 2021 年的数据集定义了此后五年「LLM 数学能力评测」的默认起点，论文还顺带提出了用验证器（verifier）替代思维链微调的思路，是后来过程奖励模型（PRM）的先声。</p>
+<div class="paper"><span class="t">Training Verifiers to Solve Math Word Problems</span><br>
+Karl Cobbe, Vineet Kosaraju, et al. (OpenAI), 2021 · <a href="https://arxiv.org/abs/2110.14168">arXiv:2110.14168</a> · <a href="https://huggingface.co/datasets/openai/gsm8k">HF: openai/gsm8k</a></div>
+</div>
+
+<div class="card">
+<h3>② Hugging Face H4 团队 —— MATH-500 与 AIME 2024</h3>
+<p>MATH-500 是 Hendrycks 等人 MATH 竞赛题库（12,500 题）的 500 题子集，由 OpenAI 在 PRM 论文中固定为标准测试子集，H4 团队将其整理成干净的 HF 数据集，成了现在事实上的 MATH 评测标配。AIME 2024 也是他们在比赛后迅速转录上传的。H4（HuggingChat 背后的团队）常年干这种「把学术圈的散装资源变成社区标准件」的活。</p>
+<div class="paper"><span class="t">Measuring Mathematical Problem Solving With the MATH Dataset</span><br>
+Dan Hendrycks, Collin Burns, et al. (UC Berkeley), 2021 · <a href="https://arxiv.org/abs/2103.03874">arXiv:2103.03874</a></div>
+<div class="paper"><span class="t">Let's Verify Step by Step</span>（MATH-500 子集出处）<br>
+Hunter Lightman, Vineet Kosaraju, et al. (OpenAI), 2023 · <a href="https://arxiv.org/abs/2305.20050">arXiv:2305.20050</a> · <a href="https://huggingface.co/datasets/HuggingFaceH4/MATH-500">HF: HuggingFaceH4/MATH-500</a> · <a href="https://huggingface.co/datasets/HuggingFaceH4/aime_2024">HF: HuggingFaceH4/aime_2024</a></div>
+</div>
+
+<div class="card">
+<h3>③ AI-MO —— AIMO Prize 背后的组织</h3>
+<p><b>AI-MO = Artificial Intelligence Mathematical Olympiad</b>，运营 <a href="https://aimoprize.com">AIMO Prize</a>：量化基金 XTX Markets 出资 <b>1,000 万美元</b>，奖励首个在认可竞赛中达到 IMO 金牌水平的<b>开源</b>模型（大奖 500 万 + 阶段进步奖累计 500 万）。顾问委员会包括陶哲轩等数学家。本仓库用的 AIME 2022–2024 全 90 题和 83 题 AMC 验证集（<code>aimo-validation-aime/amc</code>）就是他们为竞赛社区准备的配套基准，转录质量极高（连每题的 AoPS 来源 URL 都带上了，<code>prep_data2.py</code> 里的 <code>akey()</code> 就靠这个 URL 还原 I/II 卷题号）。首届 Kaggle 进步奖由开源团队 NuminaMath 夺得。</p>
+<p class="muted">数据集本身无单独论文，属竞赛真题社区转录： <a href="https://huggingface.co/AI-MO">HF: AI-MO</a></p>
+</div>
+
+<div class="card">
+<h3>④ Yen-Ting Lin（林彦廷，<code>yentinglin</code>）—— AIME 2025</h3>
+<p>台湾开源 LLM 研究者，<b>Taiwan-LLM</b>（繁体中文 Llama 系列）的作者。AIME 2025 考完没几天，他就把 I、II 两卷（<code>part1.jsonl</code> / <code>part2.jsonl</code>）转录校对传上了 HF，成了当时全网测新模型用得最多的 AIME 2025 数据集——本仓库 <code>aime25</code> 任务和 <code>prep_data.py</code> 的首选加载源都是它（<code>dl_data.sh</code> 现直接下载其合并后的 train split 单 parquet）。一个人、一次志愿转录，服务了整个社区对一代新模型的首次「摸底考试」。</p>
+<p class="muted">无论文 · <a href="https://huggingface.co/yentinglin">HF: yentinglin</a> · <a href="https://huggingface.co/datasets/yentinglin/aime_2025">HF: yentinglin/aime_2025</a></p>
+</div>
+
+<div class="card">
+<h3>⑤ di-zhang-fdu —— AIME 1983–2024 历史题库</h3>
+<p>个人贡献者，把 <b>1983 年以来的历年 AIME 真题</b>整理成一份 CSV。四十年的题横跨几代排版风格，清洗工作量可观——<code>prep_data2.py</code> 里还要专门过滤掉 2022 年那道官方承认双答案的题（2022 II 卷第 8 题）和 2024 年重复项。没有这类「笨功夫」数据集，<code>aime83_24_250</code> 这种长历史评测根本做不了。</p>
+<p class="muted">无论文 · <a href="https://huggingface.co/datasets/di-zhang-fdu/AIME_1983_2024">HF: di-zhang-fdu/AIME_1983_2024</a></p>
+</div>
+
+<div class="card">
+<h3>⑥ MathArena（ETH Zurich SRI Lab + INSAIT）—— 未污染评测与 AIME 2026</h3>
+<p>由 Martin Vechev 教授的 SRI Lab（ETH Zurich）与 INSAIT 联合运营、Jasper Dekoninck 领衔的学术评测平台。核心理念：<b>「Uncontaminated Math Benchmarks」</b>——AIME、HMMT、USAMO、IMO、Putnam 刚考完就立刻转录成基准，题目绝不可能出现在任何模型的训练数据里，每个模型每题跑 4 次取平均。它成了每代新模型发布后「去水分」的第一站。本仓库的 <code>aime26.parquet</code> 就来自这里，也是 <code>prep_data.py</code> 里 AIME 2025 的第二回退源。</p>
+<div class="paper"><span class="t">MathArena: Evaluating LLMs on Uncontaminated Math Competitions</span><br>
+Mislav Balunović, Jasper Dekoninck, Ivo Petrov, Nikola Jovanović, Martin Vechev, 2025 · <a href="https://arxiv.org/abs/2505.23281">arXiv:2505.23281</a></div>
+<div class="paper"><span class="t">Beyond Benchmarks: MathArena as an Evaluation Platform for Mathematics with LLMs</span><br>
+Jasper Dekoninck, Nikola Jovanović, Tim Gehrunger, et al., 2026 · <a href="https://arxiv.org/abs/2605.00674">arXiv:2605.00674</a> · <a href="https://matharena.ai">matharena.ai</a> · <a href="https://huggingface.co/MathArena">HF: MathArena</a></div>
+</div>
+
+<div class="card">
+<h3>⑦ CMATH 原作者 + ModelScope evalscope —— 中文小学数学</h3>
+<p>CMATH：约 1.7k 道取自真实中国小学课本与试卷的中文数学题，覆盖一到六年级并标注年级，专门用来回答「LLM 的数学水平相当于小学几年级」（当年结论：只有 GPT-4 能在全部六个年级及格）。本仓库经 ModelScope 的 <code>evalscope/cmath</code> 镜像下载（阿里 evalscope 评测框架团队维护），抽 300 题生成 <code>cmath300</code>，是中文评测的主力题库。</p>
+<div class="paper"><span class="t">CMATH: Can Your Language Model Pass Chinese Elementary School Math Test?</span><br>
+Tianwen Wei, Jian Luan, Wei Liu, Shuang Dong, Bin Wang, 2023 · <a href="https://arxiv.org/abs/2306.16636">arXiv:2306.16636</a> · <a href="https://modelscope.cn/datasets/evalscope/cmath">ModelScope: evalscope/cmath</a></div>
+</div>
+
+<div class="card">
+<h3>⑧ Omni-MATH 项目组（<code>KbsdJames</code>）—— 奥赛级巨型题库 <span class="tag ok">新增</span></h3>
+<p>4,428 道奥赛级题目、33+ 个子领域、10+ 档难度标注，由 20 位作者联合从各国正式奥赛与团队筛选赛中系统化整理；发榜时最强的 o1-mini 也只做出约 60.5%（o1-preview 52.6%），是不折不扣的「顶配模型照妖镜」。本仓库丢弃 9 道无答案题后全量入库（<code>omni</code>，4,419 题）并抽样 <code>omni250</code>，从此本套件有了 AIME 之上的难度天花板。上传者 <code>KbsdJames</code> 为项目团队成员。</p>
+<div class="paper"><span class="t">Omni-MATH: A Universal Olympiad Level Mathematic Benchmark For Large Language Models</span><br>
+Bofei Gao, Feifan Song, et al., 2024 · <a href="https://arxiv.org/abs/2410.07985">arXiv:2410.07985</a> · <a href="https://huggingface.co/datasets/KbsdJames/Omni-MATH">HF: KbsdJames/Omni-MATH</a></div>
+</div>
+
+<div class="card">
+<h3>⑨ OlympiadBench 项目组（清华 THUNLP，<code>Hothan</code>）—— 双语奥赛题库 <span class="tag ok">新增</span></h3>
+<p>ACL 2024 论文配套数据集，整体是 8,476 题的双语<b>多模态</b>奥赛题库（题面带图）。本仓库只取其中纯文本开放题（OE_TO）的三个数学子集：英文竞赛（<code>olymp</code>）、中文竞赛（<code>olymp_zh_comp</code>）、中文高考（<code>olymp_zh_cee</code>），各配 250 题抽样。它的 gold 常是 LaTeX 表达式或区间——这也是本套件里第一批非纯数值答案的任务。上传者 <code>Hothan</code> 为项目团队成员。</p>
+<div class="paper"><span class="t">OlympiadBench: A Challenging Benchmark for Promoting AGI with Olympiad-Level Bilingual Multimodal Scientific Problems</span><br>
+Chaoqun He, Renjie Luo, et al.（清华，ACL 2024） · <a href="https://arxiv.org/abs/2402.14008">arXiv:2402.14008</a> · <a href="https://huggingface.co/datasets/Hothan/OlympiadBench">HF: Hothan/OlympiadBench</a></div>
+</div>
+
+<div class="card">
+<h3>⑩ AGIEval 作者 + HF 维护（<code>hails</code>）—— 高考数学选择题 <span class="tag ok">新增</span></h3>
+<p>AGIEval 的立意是「用人类的标准化考试考模型」：高考、SAT、LSAT、数学竞赛、司法考试，全部取自真实人类考卷；论文中 GPT-4 在 SAT、LSAT 和数学竞赛上超过了人类平均分。本仓库用其<b>高考数学</b>子集——全套件里唯一的选择题任务，<code>prep_data2.py</code> 为它单独换用了选择题提示词（「把最终选择的选项字母放在 \boxed{} 中」），7 道多选题的 gold 是字母串（如 "AD"）。下载的 <code>hails/agieval-gaokao-mathqa</code> 是 HF 员工账号 <code>hails</code> 维护的标准副本。</p>
+<div class="paper"><span class="t">AGIEval: A Human-Centric Benchmark for Evaluating Foundation Models</span><br>
+Wanjun Zhong, Ruixiang Cui, et al., 2023 · <a href="https://arxiv.org/abs/2304.06364">arXiv:2304.06364</a> · <a href="https://huggingface.co/datasets/hails/agieval-gaokao-mathqa">HF: hails/agieval-gaokao-mathqa</a></div>
+</div>
+
+<div class="card">
+<h3>⑪ SVAMP 作者 + 社区上传（<code>ChilleD</code>）—— GSM8K 的防背题对照剂 <span class="tag ok">新增</span></h3>
+<p>1,000 道小学算术应用题：对 GSM8K 风格的题做系统性小变体（加干扰句、改问法、换数字），论文证明当年表面 SOTA 的神经求解器靠浅层启发式而非真推理。它和 GSM8K 搭配最能暴露「背题 vs 推理」——本仓库 <code>svamp300</code>（test 全量 300 题）与 <code>gsm8k300</code> 正好构成这组对照，一个榜上分高一个榜上翻车，答案就在训练数据里。</p>
+<div class="paper"><span class="t">Are NLP Models really able to Solve Simple Math Word Problems?</span>（SVAMP）<br>
+Arkil Patel, Satwik Bhattamishra, Navin Goyal（NAACL 2021） · <a href="https://arxiv.org/abs/2103.07191">arXiv:2103.07191</a> · <a href="https://huggingface.co/datasets/ChilleD/SVAMP">HF: ChilleD/SVAMP</a></div>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2 id="s4"><span class="no">04</span>备选回退源</h2>
+<p><code>code/arxiv/prep_data.py:37</code> 对 AIME 2025 设了三级回退链，主源失败时依次尝试：</p>
+<ol>
+  <li><code>yentinglin/aime_2025</code>（首选，见上）</li>
+  <li><code>MathArena/aime_2025</code>（见上）</li>
+  <li><code>opencompass/AIME2025</code> —— 上海人工智能实验室 <b>OpenCompass</b> 评测平台团队转录的版本。OpenCompass 本身是国内最成体系的开源评测框架之一，这里蹭的是他们又一次「考完即转录」。</li>
+</ol>
+<p class="muted">同一个考试、三个团队抢着转录，还各有独立校对——这就是为什么 AIME 真题数据集的质量和时效常年碾压其他来源。</p>
+
+<!-- ============ 5 ============ -->
+<h2 id="s5"><span class="no">05</span>速度即正义：一道时间线</h2>
+<div class="callout good">
+<b>1983 → 2026，43 年的题，几周内上线；小学 → 高考 → 奥赛，整个难度谱系补全。</b><br>
+1983 年的 AIME 题躺在纸卷里；2024 年的题由 H4 转录；2025 年的题考完几天内由林彦廷一个人传上来；2026 年的题由 MathArena 团队「考完即上线」——<b>新题从「考完」到「成为全社区的标准考卷」，周期已压缩到一周以内。</b>而新增四家把谱系补全：SVAMP 管小学算术的防背题变体，AGIEval 高考卷管中式应试，OlympiadBench 中文竞赛/高考子集补上中文高难度的空缺，Omni-MATH 顶到奥赛决赛级。我们跑 <code>run_bench_glm6b.sh</code> 时用的每一行 prompt，背后都是这条链条上的一环。
+</div>
+
+<!-- ============ 6 ============ -->
+<h2 id="s6"><span class="no">06</span>论文引用清单</h2>
+<div class="paper">[1] <span class="t">Training Verifiers to Solve Math Word Problems</span> · Cobbe et al., OpenAI, 2021 · <a href="https://arxiv.org/abs/2110.14168">arXiv:2110.14168</a></div>
+<div class="paper">[2] <span class="t">Measuring Mathematical Problem Solving With the MATH Dataset</span> · Hendrycks et al., UC Berkeley, 2021 · <a href="https://arxiv.org/abs/2103.03874">arXiv:2103.03874</a></div>
+<div class="paper">[3] <span class="t">Let's Verify Step by Step</span> · Lightman et al., OpenAI, 2023 · <a href="https://arxiv.org/abs/2305.20050">arXiv:2305.20050</a></div>
+<div class="paper">[4] <span class="t">CMATH: Can Your Language Model Pass Chinese Elementary School Math Test?</span> · Wei et al., 2023 · <a href="https://arxiv.org/abs/2306.16636">arXiv:2306.16636</a></div>
+<div class="paper">[5] <span class="t">MathArena: Evaluating LLMs on Uncontaminated Math Competitions</span> · Balunović et al., 2025 · <a href="https://arxiv.org/abs/2505.23281">arXiv:2505.23281</a></div>
+<div class="paper">[6] <span class="t">Beyond Benchmarks: MathArena as an Evaluation Platform for Mathematics with LLMs</span> · Dekoninck et al., 2026 · <a href="https://arxiv.org/abs/2605.00674">arXiv:2605.00674</a></div>
+<div class="paper">[7] <span class="t">Omni-MATH: A Universal Olympiad Level Mathematic Benchmark For Large Language Models</span> · Gao et al., 2024 · <a href="https://arxiv.org/abs/2410.07985">arXiv:2410.07985</a></div>
+<div class="paper">[8] <span class="t">OlympiadBench: A Challenging Benchmark for Promoting AGI with Olympiad-Level Bilingual Multimodal Scientific Problems</span> · He et al., ACL 2024 · <a href="https://arxiv.org/abs/2402.14008">arXiv:2402.14008</a></div>
+<div class="paper">[9] <span class="t">AGIEval: A Human-Centric Benchmark for Evaluating Foundation Models</span> · Zhong et al., 2023 · <a href="https://arxiv.org/abs/2304.06364">arXiv:2304.06364</a></div>
+<div class="paper">[10] <span class="t">Are NLP Models really able to Solve Simple Math Word Problems?</span>（SVAMP） · Patel et al., NAACL 2021 · <a href="https://arxiv.org/abs/2103.07191">arXiv:2103.07191</a></div>
+<p class="muted">说明：[4]–[10] 的 arXiv 编号已于 2026-09-28 经 arXiv API 逐条核实（标题与作者均与 feed 一致）；[1][2][3] 为社区公认编号。AIME/AMC 真题数据集本身无学术论文，属竞赛社区转录，向转录者致谢即本篇主旨。v2 补记 Omni-MATH / OlympiadBench / AGIEval-gaokao / SVAMP 四个新增源及相应任务名变更。</p>
+
+</body>
+</html>

@@ -3,3 +3,7 @@ models/
 
 # Stray download artifacts
 wget-log
+
+# Python bytecode
+__pycache__/
+*.pyc

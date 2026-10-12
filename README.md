@@ -2,12 +2,26 @@
 
 > 2026-09 构建完成。WSL2 Ubuntu 26.04 + 双推理引擎 + 数学评测流水线。
 
+## 目录结构
+
+| 目录 | 内容 |
+|---|---|
+| `code/` | 流水线脚本，按阶段分子文件夹（见下），另含 `arxiv/` 一次性实验脚本存档 |
+| `code/data/` | 数据集下载 `dl_*` 与任务文件准备 `prep_*`（含 `prep_avg4.py agg` 聚合） |
+| `code/services/` | llama.cpp 编译、27B GGUF 下载、`vllm/llama.service` 母本、启动/换模/健康检查 |
+| `code/eval/` | 评测框架（`bench.py` API 路线、`bench_transformers2.py` transformers 路线）与一键跑分封装 |
+| `models/` | 模型权重（已 gitignore，仅本机） |
+| `results/` | 输出/结果文件（`results/arxiv/` 为杂散临时文件存档） |
+| `docs/` | 笔记文档（`20260921_local_llm_benchmark_notes.html` 折腾全记录；`20260928_repo_structure_note.html` 结构重组笔记） |
+
+> `docs/` 文件命名规范：`yyyymmdd_英文描述.html`（日期 + 内容概要，如 `20260921_local_llm_benchmark_notes.html`），不新建子文件夹。
+
 ## 一、服务一览（systemd 托管，崩溃自动重启）
 
 | 服务 | 端口 | 内容 | 状态文件 |
 |---|---|---|---|
-| `vllm` | 8000 | vLLM 0.28.0 + safetensors 模型 | `/etc/systemd/system/vllm.service`（本仓库 `vllm.service` 为母本） |
-| `llama` | 8001 | llama.cpp CUDA 自编译 + GGUF 模型 | `/etc/systemd/system/llama.service`（母本 `llama.service`） |
+| `vllm` | 8000 | vLLM 0.28.0 + safetensors 模型 | `/etc/systemd/system/vllm.service`（本仓库 `code/services/vllm.service` 为母本） |
+| `llama` | 8001 | llama.cpp CUDA 自编译 + GGUF 模型 | `/etc/systemd/system/llama.service`（母本 `code/services/llama.service`） |
 
 **两服务不可同时开**（抢显存）。切换：
 
@@ -51,7 +65,7 @@ vllm serve <模型路径> --gpu-memory-utilization 0.85 --max-model-len 8192 --e
 1. **Windows 桌面占 1.3GB 显存** → `--gpu-memory-utilization 0.85`（0.92 会启动失败）
 2. **vLLM V2 runner 在 WSL2 报 UVA 错** → `VLLM_USE_V2_MODEL_RUNNER=0`
 3. **torch.compile 的 combo-kernel 在 WSL 崩** → `--enforce-eager`（损失约 10-20% 速度）
-4. **FlashInfer JIT 缺头/库** → vllm conda 环境补装 `libcurand-dev`，service 里配 `LIBRARY_PATH`/`CPATH`（见 vllm.service）
+4. **FlashInfer JIT 缺头/库** → vllm conda 环境补装 `libcurand-dev`，service 里配 `LIBRARY_PATH`/`CPATH`（见 code/services/vllm.service）
 5. **Qwen3.5/3.8 思考极长** → API 传 `chat_template_kwargs: {"enable_thinking": false}`，或 llama.cpp 用 `--reasoning-budget`
 6. **思考模型禁用贪心解码** → 用官方采样参数（temp=1.0, top_p=0.95, presence_penalty=1.5），否则重复循环可吞 3 万+ token
 7. **WSL 闲置自动关闭会杀后台进程** → 长任务用 systemd 服务跑，不要 nohup
@@ -60,17 +74,22 @@ vllm serve <模型路径> --gpu-memory-utilization 0.85 --max-model-len 8192 --e
 
 ## 五、数学评测流水线
 
+**提示词模板存档在 `docs/prompts.json`**（复现评测时必须使用其中的 `math_zh` 模板字符串，勿手动重打）。
+已完成的评测全部使用：中文指令「请解决以下数学问题，一步步推理，并把最终答案放在 \boxed{} 中。」+ 数据集题目原文；
+解码协议分两种——非思考（贪心，temp=0）与思考（官方采样：temp=1.0, top_p=0.95, top_k=20, presence_penalty=1.5）。
+
 ```bash
-# 数据已就绪（~/bench/）：gsm8k300 / math250 / aime24 / aime25 / cmath300
+# 数据已就绪（~/bench/）：gsm8k300 / math250 / aime24 / aime25 / cmath300 / amc83 / aime83_24_250 / aime26 / aime22_24 / omni250 / olymp250 / olymp_zh_comp / olymp_zh_cee250 / gaokao / svamp300
 ~/miniconda3/envs/vllm/bin/python bench.py --port 8000 --model <模型路径或别名> \
-  --tasks bench/gsm8k300.jsonl --out bench/r_xxx.json \
+  --tasks bench/tasks/gsm8k300.jsonl --out bench/results/r_xxx.json \
   --conc 16 --max-tokens 1536 \
   [--thinking --official-sampling]   # 思考模式 + 官方采样参数
 ```
 
 - 评分：提取 `\boxed{}`（缺省取最后数字），数值/分数/sympy 等价判断
-- llama.cpp 服务并发上限 4 slots，`--conc 4`
-- 原始结果在 `~/bench/r_*.json`
+- llama.cpp 服务并发上限 4 slots，`--conc 4`（27B 思考模式必须 `--conc 1`）
+- 原始结果在 `~/bench/results/r_*.json`；transformers 路线（vLLM 不兼容的模型）用 `code/eval/bench_transformers2.py <模型目录> nf4|bf16 zh|en <标签>`（初版 `bench_transformers.py` 为 K2 硬编码）
+- `code/data/prep_avg4.py agg` 可把多采样结果聚合为 avg@k / pass@k
 
 ## 六、基准成绩速览（非思考、贪心、2026-09 实测）
 
@@ -81,12 +100,35 @@ vllm serve <模型路径> --gpu-memory-utilization 0.85 --max-model-len 8192 --e
 | Qwen3-14B-AWQ | 90.7% | 75.2% | 20.0% | 26.7% |
 | Qwen3.8-27B IQ3 | 93.7% | 75.6% | 20.0% | 26.7% |
 
-思考模式 AIME24（3.5-4B）：贪心 36.7% → **官方采样参数 70.0%**。
+思考模式 AIME24（3.5-4B，`r_354b_*` 文件口径）：贪心 30.0% → 官方采样 16K 单次 20.0% / 32K 单次 36.7% / avg@4 27.5% / pass@4 40.0%；贪心失败 19 题重采样后合并 63.3%。
+**勘误（2026-09-30）**：旧文"贪心 36.7% → 官方采样 70.0%"中 70.0 无法从任何存档结果复现（疑为笔误），36.7 实为 32K 采样单次成绩，勿再引用。
 教训：**思考模型必须用采样参数**；官方"高分"口径是 avg@64 采样平均。
+
+### 六.5 思考模式套件（2026-09-30 夜间，8 模型新增）
+
+新下载 8 个数学向小模型（`code/arxiv/dl_math_suite.sh`，~53G）；评测协议：**思考 + 官方采样**（同上）、16K ctx、max_tokens 10-14K、avg@1（`code/eval/run_math_suite_think.sh`，结果 `~/bench/results/r_*_think.json`）。
+
+| 模型 | CMATH | GSM8K | MATH250 | AMC83 | AIME22-24 | AIME24 | AIME25 |
+|---|---|---|---|---|---|---|---|
+| Qwen3-4B-Thinking-2507 (BF16) | 97.0 | 94.3 | 74.8 | 68.7 | 40.0 | **46.7** | **40.0** |
+| R1-0528-Qwen3-8B (AWQ) | 98.3 | 92.0 | 61.6 | 42.2 | 24.4 | 30.0 | 16.7 |
+| Qwen3.5-4B (BF16, 思考补测) | 94.0 | 79.7 | 68.0 | 42.2 | — | 20.0 | 20.0 |
+| Skywork-OR1-Math-7B (GGUF Q4) | — | — | — | — | — | 26.7 | 26.7 |
+| Polaris-4B-Preview (BF16) | — | — | — | — | — | 30.0 | — |
+| Phi-4-reasoning-plus (AWQ) | — | — | — | — | — | 3.3 | — |
+
+（同口径既有参考：Qwen3-14B 思考 AIME24=50.0、Qwen3.8-27B=43.3，见 `r_14b/r_3827_aime24_think.json`；Qwen3.5-4B 思考全套为 09-30 白天补测 `r_q354bt_*`，注意其思考模式 GSM8K 79.7 反而低于非思考 92.7——简单题过度思考+截断）
+
+- 图表：`results/data_stats/20260930_scores_by_benchmark_colorblind_think.png`
+- **16K ctx 是硬瓶颈**：长思维链模型（R1/Thinking-2507/Polaris/Phi-4R）大量截断，AIME 普遍只有官方口径（32-128K 预算）的 1/3~1/2；同口径（avg@1）本机思考最高是 Qwen3-14B 50.0（`r_14b_aime24_think.json`），新增的 Qwen3-4B-Thinking-2507 以 4B 之身拿到 46.7 居第二
+- Phi-4-reasoning-plus 不可用：AIME17/30 顶满 token 上限（aime24=3.3）+ 14B-AWQ 仅 ~100 t/s（KV 余量小），16GB 卡装不下它的思考预算
+- DeepScaleR-1.5B 成绩存疑未列：疑似模板缺 `<think>` 预填导致浅答（0/30，`r_dsr15_aime24_think.json`），待修模板重测
+- OpenMath-Nemotron-14B / AceReason-1.1-7B（GGUF）已就位未测：夜间时间耗尽（llama.cpp 4 并发 ~96 t/s）
+- 踩坑记录：hf-mirror 社区 AWQ 的 tokenizer 隐患（glenic 版 DeepSeek 词表错转换，修复=Qwen3 解码器+DeepSeek added_tokens 杂交，`models/r1-0528-qwen3-8b-awq/tok_backup_*`）；llama.cpp 需 `--reasoning-format none` 否则思考被拆进 reasoning_content、bench 判 0
 
 ## 七、环境要点
 
 - Miniconda：`~/miniconda3`，环境 `vllm`（py3.12 + vLLM 0.28 + flashinfer 修复）、`sglang`（0.5.19）
-- CUDA 编译工具：vllm 环境内置 nvcc 13.0；llama.cpp 编译脚本 `build_llamacpp.sh`（`GGML_CUDA_NO_VMM=ON`）
+- CUDA 编译工具：vllm 环境内置 nvcc 13.0；llama.cpp 编译脚本 `code/services/build_llamacpp.sh`（`GGML_CUDA_NO_VMM=ON`）
 - conda/pip 源：清华；模型源：ModelScope（hf-mirror 不稳定）
 - 数据集下载走 `hf-mirror.com/datasets/<repo>/resolve/main/<file>`，直连 curl

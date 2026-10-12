@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>解码协议与引擎速度问答笔记 — temp=0 / 思考模式 / 三路线对比</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .tag{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600;margin-right:.3rem}
+  .tag.ok{background:rgba(74,222,128,.15);color:var(--green)}
+  .tag.no{background:rgba(248,113,113,.15);color:var(--red)}
+  .tag.run{background:rgba(251,191,36,.15);color:var(--amber)}
+  .tag.q{background:rgba(192,132,252,.15);color:var(--purple)}
+  .muted{color:var(--muted);font-size:.88rem}
+  .qa{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.1rem 1.4rem;margin:1.2rem 0}
+  .qa .q{color:#fff;font-weight:600;margin-bottom:.5rem}
+  .qa .q::before{content:"问 ";color:var(--purple);font-weight:700}
+  .qa .a::before{content:"答 ";color:var(--accent);font-weight:700}
+  .formula{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:.8rem 1.2rem;text-align:center;font-family:Consolas,monospace;font-size:1.05rem;margin:1rem 0;color:#a5d6ff}
+</style>
+</head>
+<body>
+
+<h1>解码协议与引擎速度问答笔记
+  <span class="sub">temp=0 · 思考模式取舍 · vLLM/llama.cpp/NF4 三路线对比 · 2026-09-28 对话整理</span>
+</h1>
+
+<p>本篇承接 <code>20260928_amc_aime_benchmark_note.html</code>（成绩表与流水线），整理其后几轮问答：为什么这么测、各种速度差多少、温度到底是什么。所有数字均出自本机实测或仓库脚本。</p>
+
+<h2><span class="no">一</span>三条推理路线的速度账</h2>
+
+<table>
+  <tr><th>路线</th><th>模型（实例）</th><th>并发</th><th>聚合吞吐</th><th>单题耗时</th><th>单流速度</th></tr>
+  <tr><td>vLLM 0.28</td><td>Qwen3-8B-AWQ</td><td>8</td><td class="good">≈ 700–740 chars/s</td><td>6.5–9.9 秒</td><td>≈ 23 t/s（8 路并行时几乎不掉）</td></tr>
+  <tr><td>vLLM 0.28</td><td>Qwen3-14B-AWQ</td><td>8</td><td>≈ 690 chars/s</td><td>10 秒</td><td>同上量级</td></tr>
+  <tr><td>llama.cpp</td><td>Qwen3.8-27B IQ3_XXS</td><td>4</td><td>≈ 180 chars/s</td><td>30–44 秒</td><td>≈ 11 t/s（4 路并行时）；单流短上下文 30 t/s</td></tr>
+  <tr><td>transformers+NF4</td><td>K2 / 9B / GLM3</td><td>1</td><td class="bad">≈ 15 chars/s</td><td>127–139 秒</td><td>≈ 12 t/s（串行）</td></tr>
+</table>
+
+<div class="qa">
+  <div class="q">vLLM 比 transformers NF4 快多少？</div>
+  <div class="a">总吞吐约 <b>14 倍</b>（10 秒/题 vs 139 秒/题，AIME 级）。拆开看：约 <b>8 倍来自并发</b>——vLLM 的 continuous batching 让 8 路请求同时在飞，transformers 的 <code>generate()</code> 是单流串行；约 <b>1.7–2 倍来自单流 kernel</b>——AWQ kernel + PagedAttention vs bitsandbytes NF4 每步反量化。</div>
+</div>
+
+<div class="qa">
+  <div class="q">vLLM 和 llama.cpp 差不多吗？</div>
+  <div class="a"><b>单流量级相同，差在并发扩展性。</b>表面上 vLLM 8B 比 llama.cpp 27B 快 4 倍（740 vs 180 chars/s），但 llama.cpp 跑的是 3.4 倍大的模型、并发只有一半。关键差异：vLLM 并发翻倍单流几乎不掉速（23 t/s），llama.cpp 开 4 路并行单流就腰斩（30→11 t/s），因为它没有 continuous batching。llama.cpp 的真正价值不是速度，而是 <b>27B 在 16G 卡上唯一能跑的形式</b>（GGUF 量化自由 + CPU offload）。一句话：批量引擎 vs 单流引擎。</div>
+</div>
+
+<h2><span class="no">二</span>显存装不下的模型怎么办：NF4 现场量化</h2>
+
+<div class="qa">
+  <div class="q">Qwen3.5-9B 不是说 19G 放不下吗，怎么在跑？</div>
+  <div class="a">放不下的是 <b>BF16 原始权重走 vLLM</b>（19G &gt; 16G 显存，且该架构 GDN 线性注意力不支持 CPU offload——README「跑不了」指的是这条路）。但它是纯 BF16 safetensors，可以在 transformers 加载时用 bitsandbytes <b>现场量化成 NF4</b>（≈5–6G），轻松装下。代价：串行慢 + 轻微精度损失（冒烟实测损失不大，AMC 实时正确率与 3.5-4B 相当），出表需标注 NF4 口径。</div>
+</div>
+
+<div class="callout bad">
+  <b>为什么 27B-AWQ 和 35B-GPTQ 不能如法炮制</b>：它们的 checkpoint 本身已是预量化格式（compressed-tensors AWQ / GPTQ 的 int4 权重），bitsandbytes 无法在预量化权重上再做 NF4；按原格式加载又超显存。纯 BF16 的 9B 有 NF4 活路，这两个没有——维持 README「等引擎修复」结论。
+</div>
+
+<h2><span class="no">三</span>为什么不开思考模式</h2>
+
+<div class="qa">
+  <div class="q">主成绩表为什么不开启思考？</div>
+  <div class="a">三个原因：<b>① 口径对齐</b>——README 基准表就是非思考+贪心，新数据集同口径才能和旧四列横向比较；<b>② 硬伤</b>——思考模型禁用贪心（会死循环，见第五节），必须官方采样，单次跑分是随机变量，要出稳定数得 avg@k 多采样；思考链极长需 32K ctx，而 27B GGUF 只能 8K（32K 掉到 4 t/s）等于出局；GLM3/K2 根本没有思考模式；<b>③ 成本</b>——叠加采样重跑粗估总时长 ×4–8。</div>
+</div>
+
+<div class="callout">
+  <b>定位说明</b>：非思考表测的是「快速反应能力」排序，不是模型天花板。README 先例：3.5-4B AIME24 贪心思考 36.7% → 官方采样 70.0%。若要思考口径：可对 3 个 vLLM 思考模型（3.5-4B / 8B / 14B）开 32K ctx + 官方采样跑 avg@4（<code>prep_avg4.py</code> 聚合），27B 与 NF4 系排除。
+</div>
+
+<h2><span class="no">四</span>采样为什么是随机变量</h2>
+
+<div class="qa">
+  <div class="q">官方采样参数（temp=1.0 等）为何让单次跑分变成随机变量？</div>
+  <div class="a">采样解码<b>每一步都在抽随机数</b>。一道 AIME 题思考链几千 token = 几千次连续抽签，任何一步抽偏，推理路径和答案就不同；同题跑两遍一对一错是常态。统计上每题变成伯努利事件，单次准确率只是对真实通过率的一次抽样：<b>90 题、真实水平 30% 的模型，单次成绩标准差 ≈ ±4.8pp</b>（83 题 60% 水平 ≈ ±5.4pp）——足够让表中间段排名每次重排。解法是多采样取平均（avg@k，方差降为 1/k），官方榜口径 avg@64。</div>
+</div>
+
+<div class="qa">
+  <div class="q">temp=0 就不随机了吗？我们现在用的就是 temp=0？</div>
+  <div class="a">是。两条路线都是贪心：<code>bench.py</code> 不传 <code>--official-sampling</code> 时 <code>temperature=0</code>（vLLM/llama.cpp 路线），NF4 路线 <code>do_sample=False</code>（argmax，严格等价）。选它的理由：<b>可重复</b>（分数是死的，差异全归模型）、<b>省钱</b>（跑一遍出分）、<b>口径经典</b>（贪心 pass@1 是数学评测传统便宜基线）、<b>无副作用</b>（非思考模式下贪心稳定好用）。</div>
+</div>
+
+<h2><span class="no">五</span>为什么非思考 + 贪心不会死循环</h2>
+
+<div class="qa">
+  <div class="q">思考模式贪心会写 3 万字车轱辘话，非思考为什么不会？</div>
+  <div class="a">关键在<b>概率分布形状</b>。死循环的机制是自回归自我强化：上下文一旦出现重复，「刚重复过」的证据让模型越发确信该继续重复，概率滚雪球。区别在于：<b>非思考分布是尖的</b>——SFT 训练把「正确的下一个词」概率推到接近 100%，贪心走的正是训练时走过千万遍的熟路，写完正常收尾；<b>思考分布被 RL 故意练平</b>（温度采样环境训练，平坦才能探索不同解法），贪心取到的可能是没走过的野路，一旦撞进重复滚雪球，模型在训练里从没见过这种局面（采样训练不会精确重复，没学过怎么跳出）。旁证：官方采样参数里的 <code>presence_penalty=1.5</code> 就是对重复的持续惩罚——官方承认这个分布有重复倾向。</div>
+</div>
+
+<h2><span class="no">六</span>temp=0 真能做到两次实验一模一样吗</h2>
+
+<div class="qa">
+  <div class="q">同题重跑，回答真的逐字相同？</div>
+  <div class="a"><b>数学上是，工程上「几乎」。</b>差异不来自骰子，来自浮点运算：服务引擎把多道题拼批次算，拼法每次不同 → 矩阵乘分块不同 → 浮点求和顺序不同（浮点加法不满足结合律）→ logits 差 1e-6 量级。两个词概率几乎并列时，第一名偶尔换人，一步换人全程分岔。实际影响：单步翻转极罕见，几十题累积偶尔翻 1–2 题——<b>逐字复现不保证，分数复现（±0–2 题）基本成立</b>，与采样的 ±5pp 是两个量级。最接近「真·一模一样」的条件：单并发、批形状固定、关缓存（NF4 串行路线接近）。</div>
+</div>
+
+<table>
+  <tr><th></th><th>逐字复现</th><th>分数复现</th></tr>
+  <tr><td>temp=0（贪心）</td><td>不严格保证</td><td class="good">几乎一样（±0–2 题）</td></tr>
+  <tr><td>采样（temp=1.0）</td><td class="bad">完全不会</td><td class="bad">±5pp 起步，需 avg@k</td></tr>
+</table>
+
+<h2><span class="no">七</span>temp 就是 softmax 里的 temperature</h2>
+
+<div class="formula">p<sub>i</sub> = exp(z<sub>i</sub> / T) / Σ<sub>j</sub> exp(z<sub>j</sub> / T)</div>
+
+<ul>
+  <li><b>T→0</b>：分差被指数放大，概率集中到第一名，极限 one-hot = argmax（实现里 temp=0 直接走「选最大」捷径，不然除零）。</li>
+  <li><b>T=1</b>：模型原始分布，不加热不降温。</li>
+  <li><b>T→∞</b>：分差被抹平，趋近均等，纯乱抽。</li>
+  <li>名字来自统计力学：玻尔兹曼分布 exp(−E/kT) 同构，温度越高越随机。</li>
+  <li>直觉：logits 是分差，温度是放大镜倍率——低温放大分差，高温抹平分差。</li>
+  <li>与 <code>top_k=20</code>（前 20 名内抽）、<code>top_p=0.95</code>（累计 95% 的最短名单内抽）的关系：temperature 是抽签前的<b>整形</b>，top_k/top_p 是<b>裁剪</b>，三者叠加决定骰子的形状。</li>
+</ul>
+
+<h2><span class="no">八</span>附：进度快照（2026-09-29 收官）</h2>
+<ul>
+  <li><span class="tag ok">全部完成</span> 8 模型 × 2 数据集终表见 <code>20260928_amc_aime_benchmark_note.html</code>。摘要：K2-Horizon-7B NF4 以 AMC 73.5% 居首（1 题之差压过 27B GGUF），Qwen3.8-27B GGUF 以 AIME 37.8% 领跑，ChatGLM3-6B 崩盘（AMC 4.8% / AIME 0%）。</li>
+  <li><span class="tag q">新增</span> <code>~/tf4-venv</code>（transformers 4.46.3 共享 torch/bnb）：chatglm3 远程代码与 transformers 5.x 在配置/量化器/模型三层断裂，旧版环境为终解，探针验证（17×23=391）后完成 GLM3 双任务。</li>
+  <li>产出脚本：<code>code/eval/run_bench_amc_aime.sh</code>（套件一）、<code>code/eval/run_bench_amc_aime_ext.sh</code> + <code>code/eval/bench_transformers_task.py</code>（套件二 / NF4 参数化评测）、<code>code/eval/rerun_glm6b_tf4.sh</code>（GLM3 旧环境重跑）。</li>
+</ul>
+
+<p class="muted" style="margin-top:2rem">生成于 2026-09-28 · 由 ZCode 整理自对话问答 · 姊妹篇：20260928_amc_aime_benchmark_note.html（成绩与流水线）</p>
+
+</body>
+</html>

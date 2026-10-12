@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>仓库结构重组笔记 — 流水线骨架与归档</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .tag{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600;margin-right:.3rem}
+  .tag.ok{background:rgba(74,222,128,.15);color:var(--green)}
+  .tag.no{background:rgba(248,113,113,.15);color:var(--red)}
+  .toc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;margin:1.5rem 0;columns:2;column-gap:2rem}
+  .toc a{color:var(--accent);text-decoration:none;display:block;margin:.25rem 0}
+  .toc a:hover{text-decoration:underline}
+  .muted{color:var(--muted);font-size:.88rem}
+  .big{font-size:1.5rem;font-weight:700;color:#fff}
+  .kpi{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+  .kpi .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center}
+  .kpi .box .v{font-size:1.6rem;font-weight:700;color:var(--accent)}
+  .kpi .box .l{font-size:.85rem;color:var(--muted)}
+  blockquote{border-left:3px solid var(--purple);padding:.3rem 1rem;margin:.8rem 0;color:var(--text);background:rgba(192,132,252,.06);border-radius:0 6px 6px 0}
+  @media print{ body{background:#fff;color:#000} .toc{columns:2} }
+</style>
+</head>
+<body>
+
+<h1>仓库结构重组笔记
+  <span class="sub">流水线骨架 · 四子文件夹 · 一次性脚本归档 · 2026-09-28</span>
+</h1>
+
+<div class="kpi">
+  <div class="box"><div class="v">21</div><div class="l">流水线脚本（保留在 code/）</div></div>
+  <div class="box"><div class="v">4</div><div class="l">code/ 子文件夹（data / services / eval / arxiv）</div></div>
+  <div class="box"><div class="v">42</div><div class="l">一次性脚本 → code/arxiv/</div></div>
+  <div class="box"><div class="v">3</div><div class="l">杂散临时文件 → results/arxiv/</div></div>
+</div>
+
+<div class="toc">
+  <a href="#s1">1. 这轮干了什么</a>
+  <a href="#s2">2. 流水线骨架（三段式）</a>
+  <a href="#s3">3. 四个子文件夹（说人话版）</a>
+  <a href="#s4">4. code/ 明细清单</a>
+  <a href="#s5">5. arxiv/ 归档明细（六类 42 个）</a>
+  <a href="#s6">6. 流水线 vs 临时的判定标准</a>
+  <a href="#s7">7. 换新模型标准操作</a>
+  <a href="#s8">8. README 同步与 git 状态</a>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 id="s1"><span class="no">01</span>这轮干了什么</h2>
+<ul>
+  <li>通读全部 57 个脚本 + results 文件，按「是否属于可复用评测流水线」分为保留 / 归档两组</li>
+  <li>42 个一次性脚本移入 <code>code/arxiv/</code>，3 个杂散文件移入 <code>results/arxiv/</code>（巴塞尔问答残留、评分函数验证草稿、空 wget-log）</li>
+  <li>保留的 21 个流水线脚本按阶段分入三个子文件夹：<code>data/</code>（6）、<code>services/</code>（9）、<code>eval/</code>（6）</li>
+  <li>同步更新 README 的 6 处路径引用 + 目录结构表</li>
+  <li>全部用 <code>git mv</code> 完成，暂存区保持从原始根路径出发的单步重命名，历史不断</li>
+</ul>
+
+<!-- ============ 2 ============ -->
+<h2 id="s2"><span class="no">02</span>流水线骨架（三段式）</h2>
+<p>一句话：<b>services 养模型 → data 出考卷 → eval 考试判卷</b>，成绩和数据都落在 WSL 的 <code>~/bench/</code>。</p>
+<table>
+  <tr><th>阶段</th><th>输入</th><th>输出</th><th>涉及脚本</th></tr>
+  <tr><td><b>数据</b></td><td>hf-mirror / ModelScope 原始题库</td><td><code>~/bench/*.jsonl</code> 任务文件（一行一题：题面 + 标准答案，中英双版本）</td><td><code>dl_*.sh</code> → <code>prep_*.py</code></td></tr>
+  <tr><td><b>服务</b></td><td>模型权重（safetensors / GGUF）</td><td>常驻 OpenAI 兼容 API：vLLM 8000 / llama.cpp 8001</td><td>systemd 双服务 + <code>swap_vllm.sh</code> 换模</td></tr>
+  <tr><td><b>评测</b></td><td>任务 jsonl + 活着的服务</td><td><code>~/bench/r_*.json</code> 逐题判分结果</td><td><code>bench.py</code> / <code>bench_transformers2.py</code></td></tr>
+</table>
+<p>聚合（avg@k / pass@k）由 <code>data/prep_avg4.py agg</code> 收尾，不单占一个阶段。</p>
+
+<!-- ============ 3 ============ -->
+<h2 id="s3"><span class="no">03</span>四个子文件夹（说人话版）</h2>
+<div class="card">
+  <h3 style="margin-top:0">📦 data/ — 出考卷的</h3>
+  <p>把 GSM8K、MATH、AIME、CMATH 题库拉下来，洗成统一格式，中文版英文版都在这里做；考完想算「考 4 次取平均」也是这里的活。<b>不碰模型，只管题。</b></p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">⚙️ services/ — 养模型的</h3>
+  <p>让模型活着并随叫随到：编译 llama.cpp、下载 27B GGUF、挂成开机自启的系统服务、一键换模型、检查服务死没死。<b>不碰题目，只管模型。</b></p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">📝 eval/ — 考试判卷的</h3>
+  <p>拿着 data 出好的卷子去考 services 养着的模型：发题、收答案、从 <code>\boxed{}</code> 里抠答案判对错、算分。三个 <code>run_bench_*.sh</code> 是「一键跑完一整套」的懒人入口；vLLM 跑不了的模型走 <code>bench_transformers2.py</code> 这条 transformers 通道。</p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">🗑️ arxiv/ — 不敢删的垃圾堆</h3>
+  <p>42 个用完一次就不会再跑的脚本：问模型「怎么证明巴塞尔问题」的、试探 K2 / OPT 能不能跑的、失败实验的残留。<b>以后翻旧账进来找，正常干活永远不用进。</b></p>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2 id="s4"><span class="no">04</span>code/ 明细清单</h2>
+<table>
+  <tr><th>文件夹</th><th>文件</th><th>说明</th></tr>
+  <tr>
+    <td><code>data/</code> (6)</td>
+    <td><code>dl_data.sh</code> <code>dl_cmath.sh</code><br><code>prep_data2.py</code> <code>prep_cmath.py</code> <code>prep_en.py</code><br><code>prep_avg4.py</code></td>
+    <td>题库下载（hf-mirror 直连 curl / ModelScope 重试）；任务文件准备（<code>prep_data2.py</code> 是正主，datasets 库路线已死）；英文版由中文版换指令前缀生成；<code>agg</code> 子命令聚合多采样</td>
+  </tr>
+  <tr>
+    <td><code>services/</code> (9)</td>
+    <td><code>vllm.service</code> <code>llama.service</code><br><code>start_vllm.sh</code> <code>start_llama.sh</code><br><code>swap_vllm.sh</code><br><code>poll_llama.sh</code> <code>check_llama.sh</code><br><code>build_llamacpp.sh</code> <code>dl_gguf.sh</code></td>
+    <td>systemd 服务母本（/etc 下为生效版）；前台启动器（带环境变量）；换 vLLM 模型一键脚本；llama 服务等待/健康检查；llama.cpp CUDA 编译；27B GGUF 下载（llama.cpp 路线全家桶）</td>
+  </tr>
+  <tr>
+    <td><code>eval/</code> (6)</td>
+    <td><code>bench.py</code><br><code>bench_transformers.py</code> <code>bench_transformers2.py</code><br><code>run_bench_model.sh</code> <code>run_bench_llama.sh</code> <code>run_cmath.sh</code></td>
+    <td>API 通用评测框架（并发、思考开关、官方采样、\boxed{} 判分）；transformers 路线（v2 参数化通用，v1 为 K2 硬编码初版）；vLLM 通用跑分 / llama 路线跑分 / CMATH 单项</td>
+  </tr>
+</table>
+<div class="callout">
+<b>移动无副作用的原因：</b>保留的脚本互相不引用仓库内路径——run 脚本全部先 <code>cd /home/ubuntu</code> 再调用 WSL 侧的部署副本（如 ~/bench.py），仓库只是母本，部署靠手工拷贝。
+</div>
+
+<!-- ============ 5 ============ -->
+<h2 id="s5"><span class="no">05</span>arxiv/ 归档明细（六类 42 个）</h2>
+<table>
+  <tr><th>类别</th><th>数量</th><th>文件</th></tr>
+  <tr><td>巴塞尔问答一次性脚本</td><td>9</td><td><code>ask_basel*.sh</code> ×4、<code>ask_harmonic.sh</code>、<code>ask_riemann.sh</code>、<code>ask_model.py</code>、<code>ask_chatglm3.py</code>、<code>ask_k2.py</code></td></tr>
+  <tr><td>模型试探与仓库探测</td><td>7</td><td><code>test_k2.py</code>、<code>test_opt_6.7b.py</code>、<code>check_k2_names.py</code>、<code>check_models.py</code>、<code>find_cmath.sh</code>、<code>find_ms.sh</code>、<code>bench_llama.sh</code>（1+1 冒烟）</td></tr>
+  <tr><td>单模型分支与复跑</td><td>7</td><td><code>bench_glm6b*.py</code> ×2、<code>run_bench_glm6b.sh</code>、<code>run_glm6b_only.sh</code>、<code>run_k2_en.sh</code>、<code>read_k2en.py</code>、<code>run_27b_en.sh</code>（另 <code>run_bench_354b.sh</code> 被通用版取代，归第 4 类）</td></tr>
+  <tr><td>实验专用 runner</td><td>8</td><td><code>run_think_14b.sh</code>、<code>run_think_27b.sh</code>、<code>run_27b_think_suite.sh</code>、<code>run_aime_think.sh</code>、<code>run_failed_sampled.sh</code>、<code>make_failed.py</code>、<code>vllm_bench_all.sh</code>（实验五 A–E 战役）、<code>run_bench_354b.sh</code></td></tr>
+  <tr><td>失败 / 支线模型下载</td><td>5</td><td><code>dl_q38.sh</code>（27B-AWQ ❌）、<code>dl_q35_35b.sh</code>（35B ❌）、<code>dl_k2.sh</code>、<code>download_opt.py</code>、<code>download_chatglm3.py</code></td></tr>
+  <tr><td>引擎试验与环境杂项</td><td>6</td><td><code>start_sglang_test.sh</code>（SGLang 已弃用）、<code>start_vllm_test.sh</code>、<code>run_llama_test.sh</code>（nohup 冒烟，已被 systemd 取代）、<code>prep_data.py</code>（datasets 库死路）、<code>move_models.sh</code>、<code>poll_glm.sh</code></td></tr>
+</table>
+<p class="muted">results/arxiv/ 另有 3 个：<code>basel_reply.json</code>（内容只有 "DONE" 的重定向残留）、<code>test_grade.py</code>（28 日早生成的 grade() 验证草稿，如仍在用可拿回）、<code>wget-log</code>（0 字节）。</p>
+
+<!-- ============ 6 ============ -->
+<h2 id="s6"><span class="no">06</span>流水线 vs 临时的判定标准</h2>
+<div class="callout good">
+<b>保留判据（满足其一）：</b>① 参数化 / 通用（换模型只需改参数，如 <code>bench.py</code>、<code>swap_vllm.sh</code>、<code>run_bench_model.sh</code>）；
+② README §5 或旧笔记文件索引点名引用（如 <code>bench_transformers.py</code>、<code>prep_avg4.py</code>）；
+③ 属于常驻基础设施（服务母本、启动器、健康检查）。
+</div>
+<div class="callout bad">
+<b>归档判据（满足其一）：</b>① 硬编码单个模型且存在通用等价物（<code>run_bench_354b.sh</code> vs <code>run_bench_model.sh</code>）；
+② 服务于已关闭的一次性实验（巴塞尔问答、思考救援、实验五英文对照）；
+③ 对应已判死的模型 / 引擎（27B-AWQ、35B、K2、opt、chatglm3、SGLang）；
+④ 环境死路的失败尝试（<code>prep_data.py</code> 的 datasets 库路线）。
+</div>
+<p class="muted">两处保留的「看似重复」：<code>bench_transformers.py</code>（README 点名的初版）与 <code>bench_transformers2.py</code>（参数化通用版，K2 英文成绩的实际产出工具）——新模型一律用 v2。</p>
+
+<!-- ============ 7 ============ -->
+<h2 id="s7"><span class="no">07</span>换新模型标准操作</h2>
+<h3>vLLM 路线（safetensors / AWQ，装得进 16GB）</h3>
+<pre><code># 1. 换模型（自动改 service + 重启 + 等就绪）
+bash code/services/swap_vllm.sh &lt;模型目录名&gt;
+# 2. 跑全套（GSM8K/MATH/AIME24/AIME25 四连，输出 r_&lt;标签&gt;_*.json）
+bash code/eval/run_bench_model.sh &lt;模型目录名&gt; &lt;短标签&gt;
+# CMATH 单独：bash code/eval/run_cmath.sh &lt;标签&gt; &lt;模型路径&gt;</code></pre>
+<h3>llama.cpp 路线（GGUF）</h3>
+<pre><code># 27B 已由 llama.service 常驻（8001），直接：
+bash code/eval/run_bench_llama.sh          # conc 4，非思考
+# 思考模式：bench.py 加 --thinking --official-sampling --conc 1</code></pre>
+<h3>transformers 路线（vLLM 不兼容的自定义架构）</h3>
+<pre><code>python code/eval/bench_transformers2.py &lt;模型目录&gt; nf4|bf16 zh|en &lt;输出标签&gt;</code></pre>
+<div class="callout warn">
+<b>口径提醒：</b>提示词模板必须取自 <code>docs/prompts.json</code>（math_zh / math_en），勿手动重打；思考模型禁用贪心解码，用官方采样参数；任务文件用 <code>~/bench/</code> 已生成的版本，保证与历史成绩同题同序可比。
+</div>
+
+<!-- ============ 8 ============ -->
+<h2 id="s8"><span class="no">08</span>README 同步与 git 状态</h2>
+<ul>
+  <li>README 更新 6 处：目录结构表（code/ 拆 4 行、results/ 补 arxiv 说明）、§一服务表、§四坑 4、§五 transformers 路线与 prep_avg4 路径、§七 build_llamacpp 路径；顺手修正过期引用「根目录 prompts.json」→ <code>docs/prompts.json</code></li>
+  <li>git：42 个归档 + 18 个分子文件夹的移动全部为单步重命名，未提交；提交前建议 <code>git add -A docs</code> 对齐 notes.html 的改名（暂存区还挂着旧的 <code>docs/notes.html</code> 路径）</li>
+  <li>历史成绩原始数据在 WSL <code>~/bench/r_*.json</code> 与 <code>tf_results/</code>，不在本仓库；本仓库只存方法与结论</li>
+</ul>
+
+<p class="muted" style="margin-top:2rem">生成于 2026-09-28 · 配套阅读：README.md（环境全档案）、20260921_local_llm_benchmark_notes.html（实验全记录）</p>
+
+</body>
+</html>

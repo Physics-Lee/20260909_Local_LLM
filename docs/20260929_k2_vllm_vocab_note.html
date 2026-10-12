@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K2 的 vLLM 部署与词表考据问答笔记 — 7B 为何 18G · 250K 词表 · FP8 上卡方案</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .muted{color:var(--muted);font-size:.88rem}
+  .qa{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.1rem 1.4rem;margin:1.2rem 0}
+  .qa .q{color:#fff;font-weight:600;margin-bottom:.5rem}
+  .qa .q::before{content:"问 ";color:var(--purple);font-weight:700}
+  .qa .a::before{content:"答 ";color:var(--accent);font-weight:700}
+  .formula{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:.8rem 1.2rem;text-align:center;font-family:Consolas,monospace;font-size:1.05rem;margin:1rem 0;color:#a5d6ff}
+</style>
+</head>
+<body>
+
+<h1>K2 的 vLLM 部署与词表考据问答笔记
+  <span class="sub">K2-Horizon-7B 能否上 vLLM · 「7B 为何 18G」参数拆解 · 250K 词表实测 · 2026-09-29 对话整理</span>
+</h1>
+
+<p>本篇承接 <code>20260928_decoding_qa_note.html</code>（K2 目前走 transformers+NF4 串行路线），记录后续四轮追问：K2 能不能上 vLLM、为什么叫 7B 却有 18G 权重、250K 词表到底是什么、为什么这代模型词表都翻倍。所有本地数字均出自 <code>~/models/k2-horizon-7b/</code> 的 config.json / tokenizer.json 实测，网上数字均注明出处。</p>
+
+<h2><span class="no">一</span>K2 可以用 vLLM 吗？——可以，官方 recipe 现成</h2>
+
+<div class="qa">
+  <div class="q">K2（IFM/K2-Horizon-7B）可以用 vLLM 跑吗？</div>
+  <div class="a"><b>可以。</b>IFM 的 K2 Horizon 全家族六款（0.9B / 3.7B / 7B / 32B / 36B-A4B / 375B-A23B）2026-09-03 发布时就是 vLLM / SGLang / Ollama 三框架 day-zero 支持，官方部署 recipe 挂在 <code>recipes.vllm.ai/IFM/K2-Horizon-7B</code>：</div>
+</div>
+
+<pre><code># 官方 recipe 原文（BF16，需 &gt;=18G 显存）
+vllm serve IFM/K2-Horizon-7B \
+  --trust-remote-code \
+  --chat-template-content-format string \
+  --dtype bfloat16 \
+  --reasoning-parser k2_horizon \
+  --enable-auto-tool-choice \
+  --tool-call-parser k2_horizon</code></pre>
+
+<ul>
+  <li>vLLM 内置了专门的 <code>k2_horizon</code> reasoning parser 和 tool-call parser——服务端自动把思考链从回复里分离（<code>&lt;|ifm|think&gt;</code> 段进 <code>reasoning_content</code>），<code>ask_k2.py</code> 里那套手动切分标签的逻辑可以退役。</li>
+  <li>思考档位走 <code>chat_template_kwargs: {"reasoning_effort": "high|medium|low"}</code>——与 bench.py 现有的 <code>enable_thinking</code> 传参机制同一条通道，直接复用。</li>
+  <li>推荐采样 temp=1.0 / top_p=0.95，与 README「思考模型必须官方采样」协议一致。</li>
+</ul>
+
+<h3>16G 卡适配：别照抄 recipe，用官方 FP8 版</h3>
+
+<div class="callout bad">
+  <b>recipe 是按 BF16 写的，照抄必 OOM</b>：BF16 权重就 18G（见第二节），RTX 4090 Laptop 16G 且 Windows 桌面已占 1.3G。
+</div>
+
+<p>IFM 官方发布了量化版仓库 <b><code>IFM/K2-Horizon-7B-FP8</code></b>（权重 ≈9.5G，9B 参数 × 1 字节 + 缩放系数）。显存画像与已跑通的 Qwen3-14B-AWQ（9.4G）几乎相同，README 已知可用配置直接套用：</p>
+
+<pre><code>vllm serve /home/ubuntu/models/k2-horizon-7b-fp8 \
+  --gpu-memory-utilization 0.85 --max-model-len 16384 --enforce-eager \
+  --kv-cache-dtype fp8 \
+  --trust-remote-code --chat-template-content-format string \
+  --reasoning-parser k2_horizon
+# 纯跑分不需要工具调用：--enable-auto-tool-choice / --tool-call-parser 两个 flag 可省</code></pre>
+
+<table>
+  <tr><th>注意点</th><th>说明</th></tr>
+  <tr><td>vLLM 版本</td><td>k2_horizon 架构与 parser 是 9/3 day-zero 合入的。本机 vllm 环境 0.28.0 若在此之后装的应已包含；启动报 <code>unsupported architecture</code> / <code>unknown reasoning parser</code> 就 <code>pip install -U vllm</code></td></tr>
+  <tr><td>上下文上限</td><td>模型标称 512K，但 FP8 权重占 9.5G 后 0.85 上限只剩 ~4G 给 KV cache。<code>--max-model-len 16384</code> + <code>--kv-cache-dtype fp8</code> 是安全档，别贪 32K</td></tr>
+  <tr><td>下载</td><td>FP8 版约 9–10G，<code>dl_k2.sh</code> 的 hf-mirror 重试循环换个 repo id 即可；ModelScope 有无 FP8 镜像未验证（<code>check_k2_names.py</code> 当初没探测这个变体）</td></tr>
+</table>
+
+<div class="callout good">
+  <b>收益预期</b>（对照 9/28 笔记三路线对比）：vLLM vs transformers+NF4 总吞吐约 14 倍——8 倍来自 continuous batching 并发（bench.py 走 API 路线开 <code>--conc 8</code>，K2 思考模式 avg@k 多采样不再单流硬等），1.7–2 倍来自 kernel（FP8/AWQ kernel + PagedAttention vs NF4 每步反量化；<code>--enforce-eager</code> 仍要付 10–20%）。官方另有 <code>K2-Horizon-7B-GGUF</code>，但 llama.cpp 路线收益已在 27B 上验证过不如 vLLM，不重复。
+</div>
+
+<h2><span class="no">二</span>为什么叫 7B，权重却 18G？</h2>
+
+<div class="qa">
+  <div class="q">它不是 7B 吗，怎么 BF16 就 18G？</div>
+  <div class="a">「7B」只算<b>主干 36 层 transformer</b>（≈6.9B，四舍五入）。checkpoint 实际 <b>9.0B 参数</b>，BF16 每参数 2 字节 → 18.0G。与 <code>test_k2.py</code> 里实测注释「18G BF16 权重」严丝合缝，官方 recipe 页也写明 "9B stored parameters (including embeddings)"。</div>
+</div>
+
+<p>参数拆解（config.json 实测：hidden 4096 / 36 层 / FFN 12288 / GQA 32 头 + 8 KV 头 / head_dim 128 / vocab 250,624 / <code>tie_word_embeddings: false</code>）：</p>
+
+<table>
+  <tr><th>部分</th><th>构成</th><th>参数量</th></tr>
+  <tr><td>主干 36 层</td><td>每层 attn 41.9M（Q/O 各 16.8M + K/V 各 4.2M）+ FFN 151.0M ≈ 192.9M</td><td>≈6.95B ←「7B」的来源</td></tr>
+  <tr><td>embed_tokens</td><td>250,624 × 4096</td><td>≈1.03B</td></tr>
+  <tr><td>lm_head（不共享）</td><td>250,624 × 4096</td><td>≈1.03B</td></tr>
+  <tr><td><b>合计</b></td><td></td><td><b>≈9.0B × 2 字节 = 18.0G</b></td></tr>
+</table>
+
+<div class="callout">
+  <b>命名口径是家族惯例</b>：名字按主干、不含 embedding。同家族 36B-A4B 的 vLLM recipe 实际 stored 37.44B。自家清单里 Qwen3.5-4B BF16 也是 8.8G &gt; 4×2=8G，同一现象——只是 K2 词表特别大，超了 28%。对部署的实际影响一条：算显存按 9B 算，FP8 ≈ 9.0–9.5G 而不是「7B 应该的 7G」。
+</div>
+
+<h2><span class="no">三</span>250K 词表到底指什么？——就是 tokenizer 认识的全部 token</h2>
+
+<div class="qa">
+  <div class="q">250,624 是 tokenizer 的词表数吗？</div>
+  <div class="a"><b>是，而且一个不多一个不少。</b>tokenizer.json 实测：250,000 个 BPE 基础 token（id 0–249,999）+ 626 个特殊 token——其中 <code>&lt;|ifm|begin_of_text|&gt;</code> / <code>&lt;|ifm|endoftext|&gt;</code> 直接占基础词表 id 0/1，其余 624 个占 id 250,000–250,623。最大 id 250,623 → embedding 需 250,624 行 = config <code>vocab_size</code>，<b>严丝合缝、零 padding</b>（它恰好整除 256 纯属巧合，本篇讨论中一度误判为对齐 padding，已纠正）。</div>
+</div>
+
+<div class="qa">
+  <div class="q">那 tokenizer 文件和占显存的词表是一回事吗？</div>
+  <div class="a">不是。tokenizer 是「文字变编号」的对照表，几 MB，不占显存；占显存的是模型侧两份 <b>250,624 × 4096 的权重矩阵</b>（embed + untied lm_head，合计 ≈4.1G BF16），每个 token id 一行向量、输出端一列 logits。矩阵行数必须 ≥ tokenizer 词表，此处恰好相等。</div>
+</div>
+
+<p class="muted">说人话版：模型名字只算了「大脑」，进出两本大字典没算——一本把词查成向量、一本给每个词打分，两本合计 2B 参数。</p>
+
+<h2><span class="no">四</span>本地模型词表实测一览</h2>
+
+<p>直接读 <code>~/models/*/config.json</code>（Qwen3.5 / 3.8 系的词表数藏在 <code>text_config.vocab_size</code>，顶层没有，翻配置时注意）：</p>
+
+<table>
+  <tr><th>模型</th><th>词表数</th><th>备注</th></tr>
+  <tr><td>K2-Horizon-7B</td><td class="warn">250,624</td><td>untied，embedding 占 23% 参数</td></tr>
+  <tr><td>Qwen3.5 / 3.8 全系（4B、9B、27B-AWQ、35B-A3B）</td><td class="warn">248,320</td><td>全系统一，与 K2 同代同量级、非共用</td></tr>
+  <tr><td>Qwen3 老款（4B、8B、14B）</td><td>151,936</td><td>代际断层：3 → 3.5 词表 +64%</td></tr>
+  <tr><td>ChatGLM3-6B</td><td>65,024</td><td><code>padded_vocab_size</code> 字段</td></tr>
+  <tr><td>OPT-6.7B</td><td>50,272</td><td>GPT-2 时代英文 BPE 规模</td></tr>
+</table>
+
+<h2><span class="no">五</span>为什么这代模型词表都翻倍？</h2>
+
+<div class="qa">
+  <div class="q">长上下文就需要大词表吗？</div>
+  <div class="a"><b>不是因果。</b>上下文长度由位置编码（RoPE 缩放 / 线性注意力）决定，50K 词表照样能做长上下文；大词表是同代另一个独立选择，但两者<b>互相放大收益</b>。</div>
+</div>
+
+<p>真正的逻辑链是「一切按 token 计费」：</p>
+
+<ol>
+  <li><b>窗口、prefill 计算、KV cache 都按 token 数收费</b>。词表越大 → 每个 token 平均承载字符越多（压缩率越高）→ 同样内容占的 token 越少。</li>
+  <li>短上下文时代无所谓；到 512K 时代值钱——塞一整个代码仓库 + 历史对话，压缩率差 20% 就是几万甚至十几万 token 的差距，直接决定窗口实际装得下多少东西、prefill 算多久、KV cache 占多少显存。</li>
+  <li>收益最大的是<b>多语言和代码</b>：老一代 BPE 以英文为纲（英文约 4 字符/token，中文常 1–2 字符/token，同内容中文多花一倍以上 token）。~250K 词表主要就是把中文、小语种、代码的压缩率拉平——<b>对本地中文数学评测也是实打实的：同样题目 prompt token 更少</b>。</li>
+  <li>Agent / 工具调用专用标记（K2 那 624 个 added tokens）只占几百个，是零头，不是主体。</li>
+</ol>
+
+<div class="callout">
+  <b>代价</b>：词表 250K 意味着 embed + lm_head 占 ~2B 参数（K2 的 23%），小模型背不动，所以以前不敢用。这代训练量大、上下文与 agent 是核心卖点，一算账值得，就都换了。
+</div>
+
+<h2><span class="no">六</span>结论与下一步</h2>
+
+<ul>
+  <li>K2 上 vLLM 的正确姿势 = <b>官方 FP8 版 + 现有已知可用服务参数</b>（0.85 / 16384 / eager / kv-fp8），recipe 里的 BF16 命令是给大显存机器的。</li>
+  <li>行动项：① <code>dl_k2.sh</code> 换 repo id 下载 FP8 版（9–10G）→ ② 改 <code>vllm.service</code> ExecStart 换模型重启 → ③ <code>bench.py</code> API 路线复测 K2（思考模式可开 avg@k）→ ④ transformers+NF4 串行路线退役为备份，<code>ask_k2.py</code> 的手动 think 标签切分可由 <code>--reasoning-parser k2_horizon</code> 取代。</li>
+  <li>遗留待验证：vLLM 0.28.0 是否已含 k2_horizon parser（启动即知）；ModelScope 有无 FP8 镜像。</li>
+</ul>
+
+<p class="muted">数据来源：recipes.vllm.ai/IFM/K2-Horizon-7B（命令、reasoning_effort 档位、采样建议）；huggingface.co/IFM（FP8 仓库存在）；本地 ~/models/k2-horizon-7b 的 config.json / tokenizer_config.json / tokenizer.json（架构、词表实测）；本仓库 README 与 20260928_decoding_qa_note.html（显存参数、三路线速度账）。</p>
+
+</body>
+</html>

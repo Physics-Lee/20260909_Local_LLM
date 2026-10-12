@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMC83 + AIME22-24 基准笔记 — 全模型英文测评</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .tag{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600;margin-right:.3rem}
+  .tag.ok{background:rgba(74,222,128,.15);color:var(--green)}
+  .tag.no{background:rgba(248,113,113,.15);color:var(--red)}
+  .tag.run{background:rgba(251,191,36,.15);color:var(--amber)}
+  .tag.q{background:rgba(192,132,252,.15);color:var(--purple)}
+  .muted{color:var(--muted);font-size:.88rem}
+  .kpi{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+  .kpi .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center}
+  .kpi .box .v{font-size:1.6rem;font-weight:700;color:var(--accent)}
+  .kpi .box .l{font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<h1>AMC83 + AIME22-24 基准笔记
+  <span class="sub">新增两数据集的全模型英文测评 · 2026-09-28 · 非思考 / 贪心解码</span>
+</h1>
+
+<div class="kpi">
+  <div class="box"><div class="v">73.5%</div><div class="l">AMC83 最佳（K2-Horizon-7B NF4）</div></div>
+  <div class="box"><div class="v">37.8%</div><div class="l">AIME22-24 最佳（Qwen3.8-27B GGUF）</div></div>
+  <div class="box"><div class="v">8 / 8</div><div class="l">模型全部完成（09-29 收官）</div></div>
+  <div class="box"><div class="v">0</div><div class="l">全部已完成跑分的请求错误数</div></div>
+</div>
+
+<h2><span class="no">一</span>评测设置</h2>
+<ul>
+  <li><b>数据集</b>：<code>amc83</code>（83 题）与 <code>aime22_24</code>（2022/2023/2024 三年 AIME 全量 90 题，按年份-场次-题号排序，来自 AI-MO 风格 parquet）。</li>
+  <li><b>只测英文题干</b>：使用 <code>prep_en.py</code> 生成的英文任务文件 <code>bench/tasks/amc83_en.jsonl</code> / <code>aime22_24_en.jsonl</code>——英文指令前缀 <i>"Solve the following math problem step by step, and put your final answer in \boxed{}."</i> + 数据集英文原题。与旧基准（中文指令前缀）不可直接对比。</li>
+  <li><b>解码协议</b>：与 README 基准表一致——非思考模式（<code>enable_thinking:false</code>）、贪心 <code>temp=0</code>、<code>max_tokens 4096</code>。评分：提取 <code>\boxed{}</code>（缺省取末数字），数值/分数等价判断（<code>bench.py</code>）。</li>
+  <li><b>推理路线</b>：vLLM 0.28（并发 8）→ Qwen3 系 AWQ/BF16；llama.cpp（并发 4）→ 27B GGUF；transformers 5.16 + bitsandbytes NF4（串行）→ vLLM 不支持的架构。</li>
+</ul>
+
+<h2><span class="no">二</span>主成绩表 <span class="muted">（英文题干 · 非思考 · 贪心 · 2026-09-28 实测）</span></h2>
+
+<table>
+  <tr><th>模型</th><th>路线</th><th>AMC83（83 题）</th><th>AIME22-24（90 题）</th><th>用时（AMC + AIME）</th><th>状态</th></tr>
+  <tr><td><b>K2-Horizon-7B</b> <span class="muted">(NF4)</span></td><td>transformers</td><td class="good">73.5%（61/83）</td><td>28.9%（26/90）</td><td>122 + 195 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td><b>Qwen3.8-27B GGUF IQ3_XXS</b></td><td>llama.cpp</td><td>72.3%（60/83）</td><td class="good">37.8%（34/90）</td><td>41 + 66 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>Qwen3.5-4B BF16</td><td>vLLM</td><td>68.7%（57/83）</td><td>28.9%（26/90）</td><td>17 + 29 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>Qwen3.5-9B <span class="muted">(NF4)</span></td><td>transformers</td><td>67.5%（56/83）</td><td>26.7%（24/90）</td><td>165 + 269 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>Qwen3-14B-AWQ</td><td>vLLM</td><td>61.4%（51/83）</td><td>17.8%（16/90）</td><td>9 + 15 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>Qwen3-4B BF16</td><td>vLLM</td><td>55.4%（46/83）</td><td>15.6%（14/90）</td><td>7 + 12 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>Qwen3-8B-AWQ</td><td>vLLM</td><td>53.0%（44/83）</td><td>12.2%（11/90）</td><td>9 + 15 分钟</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>ChatGLM3-6B <span class="muted">(NF4)</span></td><td>transformers</td><td class="bad">4.8%（4/83）</td><td class="bad">0%（0/90）</td><td>43 + 65 分钟</td><td><span class="tag ok">完成</span></td></tr>
+</table>
+<p class="muted">表按 AMC83 降序。NF4 三模型（9B / K2 / GLM3）为 4bit 量化口径；K2 与 GLM3 经 <code>/home/ubuntu/tf4-venv</code>（transformers 4.46.3）运行，9B 在 vllm 环境（transformers 5.16.1）运行。</p>
+
+<h2><span class="no">三</span>观察与结论</h2>
+<ul>
+  <li><b>27B GGUF 是 AIME 之王</b>：37.8% 领先第二名 8.9pp，AMC 72.3% 也仅以 1 题之差（60 vs 61）居次。IQ3_XXS 极限量化在数学推理上没有明显塌方。</li>
+  <li><b>K2-Horizon-7B 是黑马</b>：AMC 73.5% 全场第一（NF4 口径下反超 27B），AIME 28.9% 与 3.5-4B 持平——7B 自定义架构有真实的竞赛数学功底。</li>
+  <li><b>Qwen3.5-4B 显著强于 Qwen3-4B</b>：同为 4B BF16，AMC +13.3pp、AIME +13.3pp——代际升级收益明确，4B 档它仍是非思考模式性价比最优。</li>
+  <li><b>9B NF4 量化损失可控</b>：67.5% / 26.7% 与 3.5-4B BF16（68.7% / 28.9%）基本持平，说明 Qwen3.5-9B 的真实 BF16 水平应明显高于 4B，NF4 只是轻微折损。</li>
+  <li><b>AWQ 线（8B/14B）整体偏弱</b>：14B &gt; 8B 但都被 3.5-4B 压住；8B-AWQ 在可运行模型中垫底（53.0% / 12.2%）。若以 9–15 分钟的单模型成本为目标，14B-AWQ 不如 3.5-4B（更慢且更差）。</li>
+  <li><b>ChatGLM3-6B 在竞赛数学上崩盘</b>：AMC 4.8% / AIME 0%——2023 年 6B 模型贪心非思考口径下的真实水平，其复读倾向（贪心下公式反复重写）还会截断答案。</li>
+  <li><b>难度阶梯符合预期</b>：AMC83 成绩落在 GSM8K300（90%+）与 AIME 之间，AIME22-24（含 2022/2023 两年史上较难场次）是最难的一档——最好成绩也只有 37.8%。</li>
+  <li><b>AIME 内部差异</b>：对比旧表 AIME24（30 题，中文指令）：3.5-4B 30.0% → 本表 AIME22-24（90 题，英文指令）28.9%，量级一致；8B-AWQ 23.3% → 12.2%，说明 2022/2023 场次对中小模型更残酷。</li>
+</ul>
+
+<h2><span class="no">四</span>三条推理路线的速度差</h2>
+<table>
+  <tr><th>路线</th><th>并发</th><th>实测吞吐（AIME 级）</th><th>适用</th></tr>
+  <tr><td>vLLM 0.28（AWQ/BF16）</td><td>8</td><td class="good">≈ 10 秒/题，聚合 ≈ 185 token/s</td><td>Qwen3 标准架构</td></tr>
+  <tr><td>llama.cpp（GGUF IQ3_XXS）</td><td>4</td><td>≈ 43–66 秒/题</td><td>27B GGUF</td></tr>
+  <tr><td>transformers + NF4</td><td>1（串行）</td><td class="bad">≈ 127–139 秒/题，单流 ≈ 12 token/s</td><td>vLLM 不支持的架构兜底</td></tr>
+</table>
+<div class="callout">
+  <b>vLLM 总吞吐 ≈ NF4 路线的 14 倍</b>：其中约 8 倍来自 continuous batching 并发，约 1.7–2 倍来自单流 kernel 差距（AWQ kernel + PagedAttention vs NF4 逐步反量化）。NF4 路线只用于" otherwise 跑不了"的模型。
+</div>
+
+<h2><span class="no">五</span>未测模型与原因</h2>
+<table>
+  <tr><th>模型</th><th>状态</th><th>原因</th></tr>
+  <tr><td>Qwen3.8-27B-AWQ（20G）</td><td><span class="tag no">跑不了</span></td><td>compressed-tensors AWQ 预量化格式，bitsandbytes 无法在其上再做 NF4；原始格式加载超 16G 显存。同模型已有 GGUF IQ3_XXS 口径成绩。</td></tr>
+  <tr><td>Qwen3.5-35B-A3B-GPTQ（23G）</td><td><span class="tag no">跑不了</span></td><td>GPTQ 预量化 MoE，同样无法 NF4 重量化；BF16 加载超显存。README「等引擎修复」结论维持。</td></tr>
+  <tr><td>OPT-6.7B</td><td><span class="tag q">跳过</span></td><td>应用户要求不测（base 补全模型，13G 权重在 16G 卡上只能开 2048 上下文，math 评测预期接近 0）。</td></tr>
+</table>
+
+<h2><span class="no">六</span>复现方法</h2>
+<pre><code># 套件一：4 个 vLLM/llama.cpp 模型（已完成）
+#   仓库脚本 code/eval/run_bench_amc_aime.sh（WSL 内 /home/ubuntu/suite_amc_aime_en.sh，root 执行）
+#   自动换模 → 跑 amc83_en + aime22_24_en → 还原服务状态
+~/miniconda3/envs/vllm/bin/python bench.py --port 8000 --model &lt;模型路径&gt; \
+  --tasks bench/tasks/amc83_en.jsonl --out bench/results/r_&lt;tag&gt;_amc83_en.json \
+  --conc 8 --max-tokens 4096          # llama.cpp 路线: --port 8001 --conc 4
+
+# 套件二：NF4 模型（进行中）
+#   code/eval/run_bench_amc_aime_ext.sh + code/eval/bench_transformers_task.py
+~/miniconda3/envs/vllm/bin/python bench_transformers_task.py \
+  &lt;模型目录&gt; nf4 bench/tasks/aime22_24_en.jsonl bench/results/r_&lt;tag&gt;_aime22_24_en.json \
+  --max-new 4096 --tag &lt;tag&gt;
+
+# ChatGLM3-6B 专用：transformers 5.x 与其 2023 远程代码全面不兼容
+#（config.max_length / all_tied_weights_keys / num_hidden_layers 三层断点），
+# 用共享 torch/bnb 的旧版环境跑：
+~/tf4-venv/bin/python bench_transformers_task.py /home/ubuntu/models/chatglm3-6b nf4 \
+  bench/tasks/amc83_en.jsonl bench/results/r_glm6b_amc83_en.json --max-new 4096 --tag glm6b
+# venv 构建：python -m venv --system-site-packages ~/tf4-venv &amp;&amp; ~/tf4-venv/bin/pip install transformers==4.46.3</code></pre>
+<ul>
+  <li>结果文件：<code>~/bench/results/r_{354b,8b,14b,3827,q3_4b}_{amc83,aime22_24}_en.json</code>（及进行中的 <code>q35_9b / k2nf4 / glm6b</code>）。</li>
+  <li>任务文件生成：<code>code/data/prep_data2.py</code>（中文指令版）+ <code>code/data/prep_en.py</code>（换英文前缀出 <code>*_en.jsonl</code>）。</li>
+</ul>
+
+<h2><span class="no">七</span>备注与坑</h2>
+<div class="callout warn">
+  <b>历史脏数据警告</b>：<code>r_glm6b_*</code>（vLLM 路线）全部为连接失败、<code>r_opt6b_aime24*</code> 全部为 400 错误（2048 上下文装不下 4096 token）——这些旧文件准确率无意义，勿引用。GLM3/K2 的有效历史结果只在 <code>tf_results/</code>（transformers 路线）。
+</div>
+<ul>
+  <li><b>NF4 口径</b>：9B / K2 / GLM3 的成绩为 4bit NF4 量化口径，与 vLLM 路线的 AWQ/BF16/GGUF 口径横向对比时需留意（9B 实测与 3.5-4B BF16 持平，折损很小）。</li>
+  <li><b>ChatGLM3-6B 兼容性</b>：transformers 5.16.1 下其远程代码在配置层（<code>num_hidden_layers</code>）、量化器（<code>all_tied_weights_keys</code>）、模型层（<code>config.max_length</code>）三处断裂，逐层补丁不可持续——终解为专用 <code>~/tf4-venv</code>（transformers 4.46.3 共享 torch/bnb）。模型目录内留有两处无害补丁与 <code>modeling_chatglm.py.bak_20260929</code> 备份。</li>
+  <li><b>指令语言</b>：本表全部为英文指令 + 英文原题；README 旧表为中文指令。同模型跨表对比仅供量级参考。</li>
+  <li><b>27B 上下文</b>：llama.cpp 服务 <code>-c 16384</code>，4 并发槽；AIME 平均生成接近 4096 token 上限，被截断的题按"末数字"兜底评分，略低估。</li>
+  <li><b>环境</b>：WSL2 Ubuntu 26.04 · RTX 4090 Laptop 16G · vLLM 0.28.0 / llama.cpp CUDA / transformers 5.16.1 + bitsandbytes NF4。</li>
+</ul>
+
+<p class="muted" style="margin-top:2rem">生成于 2026-09-28 · 2026-09-29 全部 8 模型收官并更新终表 · 由 ZCode 整理</p>
+
+</body>
+</html>

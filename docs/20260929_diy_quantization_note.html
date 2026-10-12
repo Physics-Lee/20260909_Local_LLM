@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自己动手压量化版实操笔记 — llm-compressor 与 GPTQModel/AutoAWQ · 官方没发量化版怎么办</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --card2:#1d2130; --text:#d8dce6; --muted:#8b93a7;
+    --accent:#5b9dff; --green:#4ade80; --red:#f87171; --amber:#fbbf24; --purple:#c084fc;
+    --border:#2a2f3e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7;padding:2rem;max-width:1100px;margin:0 auto}
+  h1{font-size:1.9rem;margin-bottom:.3rem;color:#fff}
+  h1 .sub{display:block;font-size:.95rem;color:var(--muted);font-weight:400;margin-top:.4rem}
+  h2{font-size:1.35rem;margin:2.5rem 0 1rem;padding-bottom:.4rem;border-bottom:2px solid var(--border);color:#fff}
+  h2 .no{color:var(--accent);margin-right:.5rem}
+  h3{font-size:1.05rem;margin:1.4rem 0 .6rem;color:var(--accent)}
+  p{margin:.6rem 0}
+  ul,ol{margin:.6rem 0 .6rem 1.5rem}
+  li{margin:.3rem 0}
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.92rem}
+  th{background:var(--card2);color:#fff;text-align:left;padding:.55rem .7rem;border:1px solid var(--border)}
+  td{padding:.5rem .7rem;border:1px solid var(--border)}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  code{background:#232838;padding:.15rem .4rem;border-radius:4px;font-size:.88em;color:#a5d6ff;font-family:Consolas,monospace}
+  pre{background:#12141c;border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;margin:.8rem 0}
+  pre code{background:none;padding:0;font-size:.85rem;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.4rem;margin:1rem 0}
+  .callout{border-left:4px solid var(--accent);background:var(--card);padding:1rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+  .callout.warn{border-color:var(--amber)}
+  .callout.bad{border-color:var(--red)}
+  .callout.good{border-color:var(--green)}
+  .callout b{color:#fff}
+  .muted{color:var(--muted);font-size:.88rem}
+  .qa{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.1rem 1.4rem;margin:1.2rem 0}
+  .qa .q{color:#fff;font-weight:600;margin-bottom:.5rem}
+  .qa .q::before{content:"问 ";color:var(--purple);font-weight:700}
+  .qa .a::before{content:"答 ";color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>自己动手压量化版实操笔记
+  <span class="sub">官方没发量化版怎么办 · 路线2 llm-compressor 详解 · 路线3 GPTQModel / AutoAWQ 详解 · 2026-09-29 对话整理</span>
+</h1>
+
+<p>本篇承接 20260929 对话（背景：如果某模型官方/社区都没有量化版，能否自己压一个）。当时给了三条路线：<b>路线1</b> vLLM 运行时 FP8（<code>--quantization fp8</code>，零工作量但依赖显卡代际，本篇不展开）；<b>路线2</b> llm-compressor 离线压 INT4/FP8；<b>路线3</b> GPTQModel / AutoAWQ。本篇把路线 2、3 展开成可照抄的操作笔记。所有命令均按本仓库环境写：服务器 <code>/home/ubuntu</code>、conda 环境 <code>vllm</code>（vllm 0.28.0）、模型目录 <code>/home/ubuntu/models/</code>、验收工具 <code>bench.py</code>。</p>
+
+<div class="callout good">
+  <b>一句话结论</b>：难度属于「跑通一次脚本」级别，代码量十几行，真正的门槛是<b>有没有一台装得下 BF16 原模型的机器</b>（27B 要 54G、35B 要 70G，量化过程必须先完整加载原模型）。工具首选 <b>llm-compressor</b>（vLLM 官方出品，手上跑的官方 GPTQ-Int4 / 社区 AWQ-INT4 基本都是它或同类工具产的）；GPTQModel 作为备选，特色是 CPU 量化和 MoE 专项优化；<b>AutoAWQ 已于 2025-05 归档，不要再用来产新模型</b>。
+</div>
+
+<h2><span class="no">一</span>开始之前：PTQ 量化在干什么（5 分钟版）</h2>
+
+<p>所有路线 2、3 的工具做的都是同一件事：<b>训练后量化（PTQ）</b>——不动训练流程，拿原模型权重，用几百条「校准数据」跑前向，统计每一层权重的数值分布，然后把权重从 BF16（2 字节/参数）压到 INT4（约 0.5 字节/参数 + 少量缩放系数），激活值在推理时仍是 FP16/BF16，所以这类方案统称 <b>W4A16</b>（4-bit 权重、16-bit 激活）。产出是一个新的模型目录，对 vLLM 来说和官方量化版没有区别。</p>
+
+<p>无论用哪个工具，只有三个参数真正影响质量，先记住它们，后面所有工具都是换皮：</p>
+
+<table>
+  <tr><th>参数</th><th>含义</th><th>怎么设</th></tr>
+  <tr><td><code>bits</code></td><td>每个权重量化到几位</td><td>4（主流）；追求质量用 8</td></tr>
+  <tr><td><code>group_size</code></td><td>多少个权重共享一组缩放系数。越小 → 精度越高、文件越大</td><td>128（标准值）；g64 更准、约多 8% 体积</td></tr>
+  <tr><td><code>ignore</code> / 动态例外</td><td>跳过不量化的层</td><td><b>必须包含 <code>lm_head</code></b>；embedding 默认就不动</td></tr>
+</table>
+
+<p>第四个隐藏变量是<b>校准数据</b>：512 条左右、领域贴近实际用途的文本。校准集选得好，4-bit 的质量损失可以再压掉一半——这对跑数学评测的我们是个天然优势，后面 2.3 节专门讲。</p>
+
+<h2><span class="no">二</span>路线2：llm-compressor —— 首选，官方量化版的生产线</h2>
+
+<h3>2.1 它是什么，为什么首选</h3>
+
+<ul>
+  <li>vLLM 项目官方维护的量化工具链（<code>vllm-project/llm-compressor</code>），HuggingFace 上大量的 <code>-INT4</code>/<code>-FP8</code>/<code>-GPTQ</code>/<code>-AWQ</code> 后缀模型就是用它产的，包括各家官方发布的量化版。</li>
+  <li>产出是 <b>compressed-tensors</b> 格式（config.json 里带 <code>quantization_config</code>），vLLM 原生识别，<code>vllm serve &lt;目录&gt;</code> 直接跑，不用加任何量化参数。</li>
+  <li>算法以「配方（recipe）」组合：GPTQ / AWQ / SmoothQuant / SpinQuant / QuIP 等都内置成 modifier，INT4 权重量化只是最常用的入门配方。</li>
+  <li>文档在 <code>docs.vllm.ai/projects/llm-compressor</code>，W4A16 有官方端到端例子（<code>examples/quantization_w4a16/llama3_example.py</code>），遇到 API 变动以它为准——这个库迭代快，本篇快照日期 2026-09-29。</li>
+</ul>
+
+<h3>2.2 最小可用脚本（稠密模型，27B 为例）</h3>
+
+<p>在服务器上另开一个环境（别直接装进 <code>vllm</code> 环境，避免依赖打架）：</p>
+
+<pre><code>conda create -n compress python=3.12 -y
+conda activate compress
+pip install llmcompressor datasets
+# GPU 够装下 BF16 原模型时加 device_map="auto"（本例 27B 要 54G，见 2.6）</code></pre>
+
+<p>压一个 W4A16（等价于 GPTQ-Int4 风格）：</p>
+
+<pre><code>from datasets import load_dataset
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from llmcompressor import oneshot
+from llmcompressor.modifiers.quantization import QuantizationModifier
+
+MODEL_ID = "/home/ubuntu/models/qwen3.8-27b"          # BF16 原模型
+OUT_DIR  = "/home/ubuntu/models/qwen3.8-27b-w4a16"    # 产出目录
+
+model = AutoModelForCausalLM.from_pretrained(MODEL_ID, device_map="auto", torch_dtype="auto")
+tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+
+# 校准集：512 条对话，ultrachat 是官方例子的默认选择
+ds = load_dataset("HuggingFaceH4/ultrachat_200k", split="train_sft").shuffle(seed=42).select(range(512))
+
+recipe = QuantizationModifier(
+    targets="Linear",        # 只量化 Linear 层
+    ignore=["lm_head"],      # lm_head 保持 BF16，质量命门
+    scheme="W4A16",          # 即 INT4_CHANNELWISE：4-bit 权重 + 通道级缩放
+)
+
+oneshot(model=model, dataset=ds, recipe=recipe,
+        max_seq_length=2048, num_calibration_samples=512)
+
+model.save_pretrained(OUT_DIR)      # 自动写成 compressed-tensors 格式
+tokenizer.save_pretrained(OUT_DIR)</code></pre>
+
+<p>「oneshot」的意思是单遍校准、不反传不重训，27B 级别在能装下的 GPU 上约 1–2 小时。启动验收：</p>
+
+<pre><code># 通常不需要显式指定 --quantization，config.json 会被自动识别
+vllm serve /home/ubuntu/models/qwen3.8-27b-w4a16 \
+  --gpu-memory-utilization 0.85 --max-model-len 16384 --enforce-eager --kv-cache-dtype fp8</code></pre>
+
+<h3>2.3 换成自己的校准集：数学题是现成的</h3>
+
+<p>校准集应贴近部署用途。我们的用途是数学评测，那么 <code>bench/tasks/</code> 里的题目就是最好的校准语料——把 GSM8K/MATH/CMATH 题干各取一批拼进 <code>text</code> 列即可：</p>
+
+<pre><code>import json, glob
+from datasets import Dataset
+
+texts = []
+for f in glob.glob("/home/ubuntu/bench/tasks/gsm8k300.jsonl") + \
+         glob.glob("/home/ubuntu/bench/tasks/math250.jsonl") + \
+         glob.glob("/home/ubuntu/bench/tasks/cmath300.jsonl"):
+    for line in open(f, encoding="utf-8"):
+        q = json.loads(line).get("question") or json.loads(line).get("prompt", "")
+        if q:
+            texts.append(q)
+
+ds = Dataset.from_dict({"text": texts[:512]})   # 字段名必须是 text
+# oneshot(...) 其余参数不变；从 HF hub 下载 ultrachat 也可换成这个 ds</code></pre>
+
+<div class="callout">
+  <b>两点提醒</b>：① 校准集字段名必须是 <code>text</code>，llm-compressor 内部用它 tokenize；② 只放题干（+可选少量参考解答）即可，别把几千条全塞进去——校准样本 256–1024 条收益就饱和了，再多只是浪费时间。
+</div>
+
+<h3>2.4 MoE 模型（如 Qwen3.5-35B-A3B）的额外注意</h3>
+
+<ul>
+  <li>MoE 的风险点是<b>专家层校准不充分</b>：路由器在几百条校准样本下只会激活部分专家，冷门专家的缩放系数统计不稳，压完掉点可能明显大于稠密模型。</li>
+  <li>用较新版本的 llm-compressor（<code>pip install -U llmcompressor</code>），官方 examples 目录里有 Qwen MoE 专用的 W4A16 配方可抄；校准样本建议给到 512–1024，并混入多样化语料（纯数学题对专家覆盖反而窄，可数学题 + 通用对话各一半）。</li>
+  <li>压完的验收（第五节）对 MoE 尤其重要——掉点超过 3 个点先怀疑专家校准，加样本量重压一次再排查其他原因。</li>
+</ul>
+
+<h3>2.5 recipe 变体速查</h3>
+
+<table>
+  <tr><th>目标</th><th>recipe 改法</th><th>产出体积（27B 参考值）</th></tr>
+  <tr><td>标准 4-bit（默认）</td><td><code>scheme="W4A16"</code></td><td>≈16G</td></tr>
+  <tr><td>质量优先 8-bit</td><td><code>scheme="W8A8"</code>（权重激活都 8-bit，需校准激活分布）</td><td>≈28G</td></tr>
+  <tr><td>FP8（H100/L40S/40 系显卡部署）</td><td><code>scheme="FP8"</code>（dynamic 激活，免激活校准）</td><td>≈27G</td></tr>
+  <tr><td>更准的 4-bit</td><td>W4A16 基础上把个别敏感层加进 <code>ignore</code>（如首末层 MLP）</td><td>≈17G</td></tr>
+</table>
+
+<h3>2.6 显存账：oneshot 必须装下 BF16 原模型</h3>
+
+<p>量化前要完整加载原模型，这是整条路线真正的门槛。按本仓库关心的几个型号算：</p>
+
+<table>
+  <tr><th>模型</th><th>BF16 原模型</th><th>量化时需要</th><th>量化后 W4A16</th><th>在哪台机器上压</th></tr>
+  <tr><td>K2-Horizon-7B（9B 参数）</td><td>18G</td><td>≈20G 显存</td><td>≈5.5G</td><td class="good">服务器 24G 卡可压</td></tr>
+  <tr><td>Qwen3.8-27B</td><td>54G</td><td>54G+ 显存（单卡装不下）</td><td>≈16G</td><td class="warn">多卡 / CPU / 租卡</td></tr>
+  <tr><td>Qwen3.5-35B-A3B</td><td>≈70G</td><td>70G+ 显存</td><td>≈20G</td><td class="warn">多卡 / CPU / 租卡</td></tr>
+</table>
+
+<p>装不下时的三条出路：</p>
+
+<ol>
+  <li><b>分布式 oneshot</b>：官方支持多卡切分校准，<code>torchrun --nproc-per-node N script.py</code> 启动，两张 48G 或四张 24G 即可覆盖 35B。这是质量最好的路径。</li>
+  <li><b>CPU 上压</b>：加载到内存逐层处理，128G 内存的机器能做 35B，耗时拉长到数小时～十几小时。llm-compressor 对 CPU 支持有限（<code>device_map</code> offload，部分 scheme 不行），这条路 GPTQModel 更成熟（见 3.4）。</li>
+  <li><b>租一张大显存卡</b>（A100-80G / H100 按小时计费）压完传回，27B/35B 一次 1–2 小时，几块钱的事。一次性任务往往最划算。</li>
+</ol>
+
+<h2><span class="no">三</span>路线3：GPTQModel 与 AutoAWQ</h2>
+
+<h3>3.1 定位：老牌工具，特长是 CPU 量和 MoE</h3>
+
+<p>GPTQModel 是 AutoGPTQ（已停维护）的继任者，由 ModelCloud 维护，实装 GPTQ 算法（基于 Hessian 逐层最小化量化误差），输出的 GPTQ-Int4 模型与 vLLM/SGLang/Transformers 兼容——<code>dl_q35_35b.sh</code> 下载的官方 <code>Qwen3.5-35B-A3B-GPTQ-Int4</code> 就是这个格式。与 llm-compressor 二选一时：默认选 llm-compressor；以下场景选 GPTQModel——<b>要在 CPU 上压</b>、<b>MoE 模型对官方配方支持不佳</b>、或想要 EXL3/FP8 等小众输出格式。</p>
+
+<h3>3.2 Python API（2026-09 当前版）</h3>
+
+<pre><code>pip install gptqmodel</code></pre>
+
+<pre><code>from datasets import load_dataset
+from gptqmodel import GPTQConfig, GPTQModel
+
+MODEL_ID = "/home/ubuntu/models/qwen3.8-27b"
+OUT_DIR  = "/home/ubuntu/models/qwen3.8-27b-gptq"
+
+quant_config = GPTQConfig(bits=4, group_size=128, desc_act=False)
+model = GPTQModel.load(MODEL_ID, quant_config)
+
+# 校准集：tokenize 成 input_ids 列表；c4 是 GPTQ 系默认，可换 2.3 节的数学题集
+ds = load_dataset("allenai/c4", data_files={"train": "en/c4-train.00000-of-01024.json.gz"}, split="train")
+calib = [tokenizer(t)["input_ids"] for t in ds.select(range(256))["text"]]
+
+model.quantize(calib, batch_size=1)
+model.save(OUT_DIR)          # 产出带 quantize_config.json 的 GPTQ 目录</code></pre>
+
+<div class="callout warn">
+  <b>API 演进快，以 README 为准</b>：GPTQModel 的配置类从早期的 <code>QuantizeConfig</code> / <code>BaseQuantizeConfig</code> 演进到了现在的 <code>GPTQConfig</code>（QuantizeConfig 保留为工厂函数），保存从 <code>save_quantized()</code> 变成了 <code>save()</code>。抄老教程报 ImportError 时，先去 <code>github.com/ModelCloud/GPTQModel</code> 核对当前写法。
+</div>
+
+<h3>3.3 关键参数</h3>
+
+<table>
+  <tr><th>参数</th><th>建议值</th><th>说明</th></tr>
+  <tr><td><code>bits</code> / <code>group_size</code></td><td>4 / 128</td><td>同第一节三要素；Marlin 内核对 group_size 有白名单，128 永远安全</td></tr>
+  <tr><td><code>desc_act</code></td><td>False</td><td>按激活值排序处理权重，略提精度但部分推理 kernel 不支持；vLLM 部署保持 False</td></tr>
+  <tr><td><code>dynamic</code></td><td><code>{"-:lm_head": {"bits": 16}}</code></td><td>按层名模式设例外——GPTQ 版的 ignore 机制，lm_head 照样必须保 16-bit</td></tr>
+  <tr><td>backend / format</td><td>默认（AUTO）</td><td>产出给 vLLM 用不需要指定；Marlin（Turing sm_75+ 及以后显卡）会被 vLLM 自动选用</td></tr>
+</table>
+
+<h3>3.4 两个特长：CPU 量化与 MoE 专项</h3>
+
+<ul>
+  <li><b>CPU 量化</b>：GPTQModel 有针对 x86（AVX/AMX）优化的 CPU kernel 和多核打包加速，官方把 Linux CPU 列为一等公民平台。没有大显存 GPU 但内存充足（35B 需 96G+ 内存）的机器，走它比 llm-compressor 现实得多——正好补上 2.6 节装不下显存的场景。</li>
+  <li><b>MoE 专项</b>：专门处理专家校准不充分问题，提供三个开关——<code>ExpertsRoutingOverride</code>（提高每 token 激活专家数，让更多专家见到校准数据）、<code>ExpertsRoutingBypass</code>（绕过路由让所有专家吃满 token）、<code>FailSafe</code>（默认开启，欠激活专家回退为朴素量化）。支持 DeepSeek、Qwen-MoE、GLM-4-MoE 等架构，还支持多 GPU 数据并行加速量化。35B-A3B 若在 llm-compressor 下掉点异常，换 GPTQModel 加 RoutingOverride 重压是最对症的解法。</li>
+</ul>
+
+<h3>3.5 启动与老坑</h3>
+
+<pre><code>vllm serve /home/ubuntu/models/qwen3.8-27b-gptq --dtype float16 \
+  --gpu-memory-utilization 0.85 --max-model-len 16384 --enforce-eager</code></pre>
+
+<ul>
+  <li>vLLM 读目录里的 <code>quantize_config.json</code> 自动识别 GPTQ，一般不用写 <code>--quantization gptq</code>。</li>
+  <li><b>dtype 必须半精度</b>：报 <code>does not support bfloat16 for GPTQ</code> 之类错误时加 <code>--dtype float16</code>，这是 GPTQ 系老坑（llm-compressor 的 compressed-tensors 没这个问题）。</li>
+</ul>
+
+<h3>3.6 AutoAWQ：已归档，只读存量、不再产新</h3>
+
+<div class="qa">
+  <div class="q">那手上的 AWQ 模型（qwen3.8-27b-awq、qwen3-14b-awq）会不会失效？以后要 AWQ 格式怎么办？</div>
+  <div class="a"><b>存量照常能跑</b>：vLLM 侧的 AWQ 支持是内置 kernel，与 AutoAWQ 这个生产工具无关。归档的是「生产工具」——casper-hansen/AutoAWQ 于 <b>2025-05-11 archived（read-only）</b>，官方声明 deprecated，最后验证的组合是 torch 2.6.0 + transformers 4.51.3，新版本 transformers 上跑它的量化脚本随时可能碎。要产新的 AWQ 格式模型，用 llm-compressor（内置 AWQ 配方）或 GPTQModel（已支持 AWQ 格式输出，含 AWQ_MARLIN 后端）。</div>
+</div>
+
+<h2><span class="no">四</span>横向对比</h2>
+
+<table>
+  <tr><th></th><th>llm-compressor</th><th>GPTQModel</th><th>AutoAWQ（仅了解）</th></tr>
+  <tr><td>维护方</td><td class="good">vLLM 官方，活跃</td><td class="good">ModelCloud，活跃</td><td class="bad">2025-05 归档</td></tr>
+  <tr><td>输出格式</td><td>compressed-tensors（vLLM 原生）</td><td>GPTQ / AWQ / EXL3 / FP8 等</td><td>AWQ</td></tr>
+  <tr><td>稠密模型 INT4</td><td class="good">首选，官方配方现成</td><td>可用</td><td>（历史地位）</td></tr>
+  <tr><td>MoE 支持</td><td>有官方 Qwen-MoE 配方，冷门架构可能滞后</td><td class="good">专项最强（专家路由三开关 + 多卡并行）</td><td>—</td></tr>
+  <tr><td>无大显存 GPU 时</td><td class="warn">分布式 oneshot（多卡）；CPU 支持有限</td><td class="good">CPU 量化成熟（AVX/AMX）</td><td>—</td></tr>
+  <tr><td>API 稳定性</td><td class="warn">迭代快，跟官方 example 走</td><td class="warn">迭代快，跟 README 走</td><td>冻结</td></tr>
+  <tr><td>上手成本</td><td>十几行脚本</td><td>十几行脚本</td><td>—</td></tr>
+</table>
+
+<h2><span class="no">五</span>验收：压完必须过的一道关</h2>
+
+<p>量化模型「能启动」只完成一半，<b>必须用 bench.py 对比精度</b>再入库：</p>
+
+<pre><code>P=/home/ubuntu/miniconda3/envs/vllm/bin/python
+$P bench.py --port 8000 --model /home/ubuntu/models/qwen3.8-27b-w4a16 \
+  --tasks bench/tasks/gsm8k300.jsonl --out bench/results/r_q38_w4a16_gsm.json --conc 16 --max-tokens 1536
+$P bench.py --port 8000 --model /home/ubuntu/models/qwen3.8-27b-w4a16 \
+  --tasks bench/tasks/cmath300.jsonl --out bench/results/r_q38_w4a16_cmath.json --conc 16 --max-tokens 1024</code></pre>
+
+<ul>
+  <li>判定标准：<b>GSM8K/CMATH 掉点 ≤ 2–3 个点算合格</b>（对照同模型 BF16 基线；没有 BF16 基线时对照官方量化版也行）。</li>
+  <li>掉点异常时的排查顺序：校准样本是否太少（加到 512–1024）→ lm_head 是否被误量化 → MoE 是否专家校准不足（换 GPTQModel + RoutingOverride）→ 还不行就退 group_size=64 或 W8A8。</li>
+  <li>顺手看一眼生成文本：偶发乱码、重复循环、思考链提前截断，都是量化伤到个别层的典型症状，光看分数未必暴露。</li>
+</ul>
+
+<h2><span class="no">六</span>结论与行动建议</h2>
+
+<ul>
+  <li><b>动手前先搜</b>：HF/ModelScope 搜 <code>模型名 + GPTQ/AWQ/INT4/FP8</code>，社区版往往已有（qwen3.8-27b-awq 就是 cyankiwi 压的）；K2 直接用官方 FP8 版（见 20260929_k2_vllm_vocab_note.html），都不用自己压。</li>
+  <li><b>真要自己压</b>：默认 llm-compressor + W4A16 + 数学题校准集 + ignore lm_head；机器装不下 BF16 原模型时按「多卡分布式 oneshot → GPTQModel CPU → 租卡」顺序选。</li>
+  <li><b>本仓库硬件的现实结论</b>：服务器单卡压得动 9B 级（K2 FP8 版官方已有，实际用不上）；27B/35B 级要么 CPU 慢压（需 64–96G 内存）要么租卡一小时，为一次性评测需求租卡性价比最高。</li>
+  <li><b>AutoAWQ 只作了解</b>：存量 AWQ 模型继续跑，新模型不再用它产。</li>
+</ul>
+
+<p class="muted">数据来源：docs.vllm.ai/projects/llm-compressor（oneshot/QuantizationModifier 用法、W4A16 指南、分布式 oneshot）；github.com/vllm-project/llm-compressor（examples/quantization_w4a16/llama3_example.py）；github.com/ModelCloud/GPTQModel（GPTQConfig/model.save 当前 API、CPU kernel、MoE 专家路由开关）；github.com/casper-hansen/AutoAWQ（2025-05-11 archived、最后验证 torch 2.6.0/transformers 4.51.3）；本仓库 README 与 docs/20260928_decoding_qa_note.html、docs/20260929_k2_vllm_vocab_note.html（硬件与显存账、bench.py 流程）。快照日期 2026-09-29，两个活跃工具的 API 均迭代较快，使用前以各自官方文档为准。</p>
+
+</body>
+</html>

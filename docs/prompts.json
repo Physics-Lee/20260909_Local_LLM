@@ -1,0 +1,46 @@
+{
+  "_说明": "本地 LLM 数学基准测试的提示词模板存档。所有已完成的评测记录（~/bench/*.jsonl 任务文件与 k2_results/）均使用 math_zh 模板。复现时直接使用本文件中的模板字符串，勿手动重打（全角/空格/转义差异会破坏可复现性）。",
+  "_答题格式约定": "模型须将最终答案写入 \\boxed{}；评分时提取最后一个 \\boxed{} 内容，缺省回退取文本中最后一个数字，做数值/分数等价比较",
+
+  "math_zh": {
+    "模板": "请解决以下数学问题，一步步推理，并把最终答案放在 \\boxed{} 中。\n\n{题目}",
+    "占位符": "{题目} 替换为数据集题目原文",
+    "语言构成": "中文指令 + 数据集原文（GSM8K/MATH-500/AIME 为英文题，CMATH 为中文题）",
+    "已用于": [
+      "gsm8k300 / math250 / aime24 / aime25 / cmath300（Qwen3.5-4B、Qwen3-8B-AWQ、Qwen3-14B-AWQ、Qwen3.8-27B-GGUF）",
+      "gsm8k100 / math100 / cmath100（K2-Horizon-7B NF4）"
+    ]
+  },
+
+  "math_en": {
+    "模板": "Solve the following math problem step by step, and put your final answer in \\boxed{}.\n\n{题目}",
+    "状态": "未使用——预留作语言口径对照实验（检验中文指令对英文题的影响）"
+  },
+
+  "解码参数": {
+    "非思考协议": {
+      "thinking": false,
+      "temperature": 0,
+      "说明": "Qwen3.5-4B / Qwen3-8B-AWQ / Qwen3-14B-AWQ 的主表成绩用此协议"
+    },
+    "思考官方采样协议": {
+      "thinking": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "max_tokens": "16384–32768（思维链极长，预算不足会严重低估分数）",
+      "警告": "思考模型禁用贪心解码（会陷入重复循环），参见 notes.html 第 6 节",
+      "说明": "14B/27B 思考模式实验与 K2-Horizon-7B 评测用此协议"
+    }
+  },
+
+  "数据集与子集": {
+    "gsm8k300": "GSM8K test 1319 题中 random(42) 抽 300",
+    "math250": "MATH-500 中 random(42) 抽 250",
+    "aime24": "全 30 题",
+    "aime25": "全 15 题（yentinglin/aime_2025 part1）",
+    "cmath300": "CMATH test 1098 题中 random(42) 抽 300",
+    "K2 子集": "各取前 100/100/30/100"
+  }
+}
