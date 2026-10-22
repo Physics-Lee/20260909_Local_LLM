@@ -1,0 +1,12 @@
+接下来7天我都出去玩，你有整整168个小时可以跑实验。
+
+我希望你把C:/20260909_Repositories/20260909_Local_LLM/results/data_stats/20260930_scores_merged_two_panels_colorblind.png中的实验补全。
+
+左侧panel要补充右侧模型
+
+右侧panel要补充左侧模型
+
+最终交付：
+
+1. 左侧panel，非思考、贪心
+2. 右侧panel，思考、非贪心
