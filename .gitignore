@@ -4,6 +4,9 @@ models/
 # Stray download artifacts
 wget-log
 
+# Scratch space (downloaded weights, datasets, throwaway scripts)
+tmp/
+
 # Python bytecode
 __pycache__/
 *.pyc

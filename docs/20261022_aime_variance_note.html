@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>20261022 AIME 方差研究夜报</title>
+<style>
+body{font-family:"Microsoft YaHei",system-ui,sans-serif;max-width:960px;margin:24px auto;
+padding:0 16px;color:#1a1a1a;line-height:1.65;background:#fcfcfc}
+h1{font-size:1.6em;border-bottom:3px solid #01665e;padding-bottom:8px}
+h2{font-size:1.25em;color:#01665e;margin-top:1.8em}
+table{border-collapse:collapse;margin:12px 0;font-size:0.92em;width:100%}
+th,td{border:1px solid #ccc;padding:5px 9px;text-align:left}
+th{background:#e5e5e5} tr:nth-child(even){background:#f4f4f4}
+blockquote{border-left:4px solid #01665e;margin:8px 0;padding:4px 14px;background:#f0f5f4;color:#333}
+code{background:#eee;padding:1px 4px;border-radius:3px;font-size:0.9em}
+img{max-width:100%;border:1px solid #ddd}
+.tldr{background:#fff8e1;border:1px solid #e0c96a;padding:10px 16px;border-radius:6px}
+footer{color:#777;font-size:0.85em;margin-top:40px;border-top:1px solid #ddd;padding-top:8px}
+</style>
+</head>
+<body>
+<h1>AIME 排行榜的统计真相 —— 20261022 夜间自主实验报告</h1>
+<blockquote>16 小时无人值守夜间任务产物。GPU 队列补齐头部模型 avg@4 多采样，
+CPU 侧完成 bootstrap 置信区间、两两显著性与截断分析。本页由
+<code>code/eval/report_night.py</code> 于 2026-10-23 08:03 自动生成，数据截至生成时刻。</blockquote>
+
+<h2>结论速览</h2>
+<div class="tldr"><ul>
+<li><strong>aime24</strong> 当前前三（多采样口径）：K2-Horizon-7B avg@2=63.3%、Qwen3-14B-AWQ avg@4=61.7%、Qwen3-4B avg@4=57.5%。</li><li><strong>aime25</strong> 当前前三（多采样口径）：Qwen3-14B-AWQ avg@4=50.8%、Qwen3-4B avg@4=49.2%、Qwen3-8B-AWQ avg@4=46.7%。</li>
+<li>两两判决统计：<strong>30 对真实差距 / 16 对噪声</strong>（详见显著性表）。
+30 题基准上 item 级 95% CI 宽度 ~±9pp，由题目数决定——<strong>avg@4 也无法区分 2~5pp 级差距</strong>，
+模型排名需结合更大题集（AIME22-24, 90 题）与多采样均值解读。</li>
+<li>单次采样极差中位数 ~10pp（k=4 组合 10~13pp）：单次 AIME 跑分差异在 10pp 内不构成排名证据。</li>
+<li>avg@4 与 pass@4 差约 20pp：任一单次跑分平均漏掉约 1/4 最终可解题。</li>
+<li>整夜统计：GPU 队列 17:43→07:18 连续运行约 13.6 小时；多采样档案 37 个
+（今夜新增 32 个 AIME 采样 + 3 个 DeepScaleR 探针，其余 5 个为 10 月 s2 存档），
+13 个模型×任务组合达到多采样（k≥2，最高 k=4）；
+两两判决 30 对真实差距 / 16 对噪声。WSL 全程零人工干预。</li>
+</ul></div>
+
+<h2>多采样矩阵（avg@k / pass@k）</h2>
+<h1>20261022 夜间方差研究：AIME 思考模式多采样汇总（自动生成，勿手改）</h1>
+<blockquote>生成时间：2026-10-23 08:00；样本文件来自 <code>~/bench/results/r_*_aime2*_think*.json</code>。</blockquote>
+<blockquote>avg@k = 每题 k 次采样正确率平均；pass@k = 至少一次正确的题目比例；</blockquote>
+<blockquote>仅统计所有 k 个样本都覆盖的题目（老档 n=15/30 口径差自动对齐）。</blockquote>
+<h2>aime24</h2>
+<table><thead><tr><th>模型</th><th>样本数</th><th>覆盖题数</th><th>各次采样 acc</th><th>avg@k</th><th>pass@k</th><th>极差(pp)</th></tr></thead><tbody>
+<tr><td>K2-Horizon-7B (NF4)</td><td>2</td><td>30</td><td>60.0/66.7</td><td><strong>63.3</strong></td><td>76.7</td><td>6.7</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>4</td><td>30</td><td>50.0/63.3/63.3/70.0</td><td><strong>61.7</strong></td><td>76.7</td><td>20.0</td></tr>
+<tr><td>Qwen3-4B</td><td>4</td><td>30</td><td>56.7/56.7/53.3/63.3</td><td><strong>57.5</strong></td><td>76.7</td><td>10.0</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>4</td><td>30</td><td>46.7/60.0/53.3/63.3</td><td><strong>55.8</strong></td><td>66.7</td><td>16.7</td></tr>
+<tr><td>Qwen3-4B-Thinking-2507</td><td>4</td><td>30</td><td>46.7/50.0/50.0/50.0</td><td><strong>49.2</strong></td><td>60.0</td><td>3.3</td></tr>
+<tr><td>Qwen3.8-27B (IQ3)</td><td>1</td><td>30</td><td>43.3</td><td><strong>43.3</strong></td><td>43.3</td><td>0.0</td></tr>
+<tr><td>Polaris-4B</td><td>4</td><td>30</td><td>30.0/33.3/33.3/36.7</td><td><strong>33.3</strong></td><td>40.0</td><td>6.7</td></tr>
+<tr><td>R1-0528-Qwen3-8B</td><td>4</td><td>30</td><td>30.0/33.3/26.7/26.7</td><td><strong>29.2</strong></td><td>40.0</td><td>6.7</td></tr>
+<tr><td>Skywork-OR1-Math-7B</td><td>1</td><td>30</td><td>26.7</td><td><strong>26.7</strong></td><td>26.7</td><td>0.0</td></tr>
+<tr><td>Qwen3.5-4B</td><td>1</td><td>30</td><td>20.0</td><td><strong>20.0</strong></td><td>20.0</td><td>0.0</td></tr>
+<tr><td>354b</td><td>1</td><td>30</td><td>20.0</td><td><strong>20.0</strong></td><td>20.0</td><td>0.0</td></tr>
+<tr><td>Qwen3.5-9B (NF4)</td><td>1</td><td>30</td><td>6.7</td><td><strong>6.7</strong></td><td>6.7</td><td>0.0</td></tr>
+<tr><td>Phi-4-reasoning-plus</td><td>1</td><td>30</td><td>3.3</td><td><strong>3.3</strong></td><td>3.3</td><td>0.0</td></tr>
+<tr><td>ChatGLM3-6B</td><td>1</td><td>30</td><td>3.3</td><td><strong>3.3</strong></td><td>3.3</td><td>0.0</td></tr>
+<tr><td>DeepScaleR-1.5B</td><td>1</td><td>30</td><td>0.0</td><td><strong>0.0</strong></td><td>0.0</td><td>0.0</td></tr>
+</tbody></table>
+<h2>aime25</h2>
+<table><thead><tr><th>模型</th><th>样本数</th><th>覆盖题数</th><th>各次采样 acc</th><th>avg@k</th><th>pass@k</th><th>极差(pp)</th></tr></thead><tbody>
+<tr><td>K2-Horizon-7B (NF4)</td><td>1</td><td>30</td><td>53.3</td><td><strong>53.3</strong></td><td>53.3</td><td>0.0</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>4</td><td>30</td><td>50.0/43.3/53.3/56.7</td><td><strong>50.8</strong></td><td>66.7</td><td>13.3</td></tr>
+<tr><td>Qwen3-4B</td><td>4</td><td>30</td><td>56.7/43.3/53.3/43.3</td><td><strong>49.2</strong></td><td>70.0</td><td>13.3</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>4</td><td>30</td><td>43.3/46.7/53.3/43.3</td><td><strong>46.7</strong></td><td>66.7</td><td>10.0</td></tr>
+<tr><td>Qwen3-4B-Thinking-2507</td><td>4</td><td>30</td><td>40.0/43.3/36.7/46.7</td><td><strong>41.7</strong></td><td>46.7</td><td>10.0</td></tr>
+<tr><td>Qwen3.8-27B (IQ3)</td><td>1</td><td>15</td><td>33.3</td><td><strong>33.3</strong></td><td>33.3</td><td>0.0</td></tr>
+<tr><td>Skywork-OR1-Math-7B</td><td>1</td><td>30</td><td>26.7</td><td><strong>26.7</strong></td><td>26.7</td><td>0.0</td></tr>
+<tr><td>Polaris-4B</td><td>4</td><td>30</td><td>16.7/20.0/20.0/26.7</td><td><strong>20.8</strong></td><td>30.0</td><td>10.0</td></tr>
+<tr><td>Qwen3.5-4B</td><td>1</td><td>30</td><td>20.0</td><td><strong>20.0</strong></td><td>20.0</td><td>0.0</td></tr>
+<tr><td>R1-0528-Qwen3-8B</td><td>4</td><td>30</td><td>16.7/23.3/20.0/16.7</td><td><strong>19.2</strong></td><td>26.7</td><td>6.7</td></tr>
+<tr><td>Qwen3.5-9B (NF4)</td><td>1</td><td>30</td><td>3.3</td><td><strong>3.3</strong></td><td>3.3</td><td>0.0</td></tr>
+<tr><td>Phi-4-reasoning-plus</td><td>1</td><td>30</td><td>3.3</td><td><strong>3.3</strong></td><td>3.3</td><td>0.0</td></tr>
+<tr><td>ChatGLM3-6B</td><td>1</td><td>30</td><td>0.0</td><td><strong>0.0</strong></td><td>0.0</td><td>0.0</td></tr>
+</tbody></table>
+<h2>M2 方差校准（同模型单次采样波动，随样本增加自动更新）</h2>
+<table><thead><tr><th>模型</th><th>任务</th><th>k</th><th>各次 acc</th><th>极差(pp)</th><th>标准差(pp)</th></tr></thead><tbody>
+<tr><td>Qwen3-4B</td><td>aime24</td><td>4</td><td>56.7/56.7/53.3/63.3</td><td>10.0</td><td>3.6</td></tr>
+<tr><td>Qwen3-4B</td><td>aime25</td><td>4</td><td>56.7/43.3/53.3/43.3</td><td>13.3</td><td>6.0</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>aime24</td><td>4</td><td>46.7/60.0/53.3/63.3</td><td>16.7</td><td>6.4</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>aime25</td><td>4</td><td>43.3/46.7/53.3/43.3</td><td>10.0</td><td>4.1</td></tr>
+<tr><td>Qwen3-4B-Thinking-2507</td><td>aime24</td><td>4</td><td>46.7/50.0/50.0/50.0</td><td>3.3</td><td>1.4</td></tr>
+<tr><td>Qwen3-4B-Thinking-2507</td><td>aime25</td><td>4</td><td>40.0/43.3/36.7/46.7</td><td>10.0</td><td>3.7</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>aime24</td><td>4</td><td>50.0/63.3/63.3/70.0</td><td>20.0</td><td>7.3</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>aime25</td><td>4</td><td>50.0/43.3/53.3/56.7</td><td>13.3</td><td>4.9</td></tr>
+<tr><td>Polaris-4B</td><td>aime24</td><td>4</td><td>30.0/33.3/33.3/36.7</td><td>6.7</td><td>2.4</td></tr>
+<tr><td>Polaris-4B</td><td>aime25</td><td>4</td><td>16.7/20.0/20.0/26.7</td><td>10.0</td><td>3.6</td></tr>
+<tr><td>R1-0528-Qwen3-8B</td><td>aime24</td><td>4</td><td>30.0/33.3/26.7/26.7</td><td>6.7</td><td>2.8</td></tr>
+<tr><td>R1-0528-Qwen3-8B</td><td>aime25</td><td>4</td><td>16.7/23.3/20.0/16.7</td><td>6.7</td><td>2.8</td></tr>
+<tr><td>K2-Horizon-7B (NF4)</td><td>aime24</td><td>2</td><td>60.0/66.7</td><td>6.7</td><td>3.3</td></tr>
+</tbody></table>
+<p><strong>结论（自动）</strong>：现有 13 个 k≥2 模型×任务组合，单次采样极差中位数 <strong>10.0 pp</strong>；k=4 组合极差 3.3~20.0 pp。README 旧经验值 "±7pp 内视为噪声" 与实测同量级但偏保守，单次 AIME 跑分差异在 ~10 pp 以内不应下排名结论；模型间判定请以 avg@k + bootstrap CI 为准（见 20261022_significance.md）。</p>
+
+<h2>森林图与两两显著性</h2>
+<img src="../results/data_stats/20261022_aime_forest.png" alt="forest plot">
+<h1>20261022 bootstrap 置信区间与两两显著性（自动生成）</h1>
+<blockquote>生成时间 2026-10-23 08:00；item-level bootstrap 10000 次；</blockquote>
+<blockquote>判定规则：两模型 avg@k 差值的 95% bootstrap 区间不含 0 = 差距可信（真实差距），否则视为噪声。</blockquote>
+<h2>aime24 两两比较（按 avg@k 降序前 6 名）</h2>
+<table><thead><tr><th>对比</th><th>avg@k 差 (pp)</th><th>95% CI (pp)</th><th>判定</th></tr></thead><tbody>
+<tr><td>K2-Horizon-7B vs Qwen3-14B-AWQ</td><td>+6.7</td><td>[-2.8, +15.8]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>K2-Horizon-7B vs Qwen3-4B</td><td>+6.7</td><td>[-5.0, +17.5]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>K2-Horizon-7B vs Qwen3-8B-AWQ</td><td>+10.0</td><td>[+0.0, +20.0]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>K2-Horizon-7B vs Thinking-2507</td><td>+15.0</td><td>[+4.8, +26.3]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>K2-Horizon-7B vs Polaris-4B</td><td>+31.7</td><td>[+21.1, +41.7]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-4B</td><td>+4.2</td><td>[-3.9, +12.5]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-8B-AWQ</td><td>+5.8</td><td>[+0.0, +11.8]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Thinking-2507</td><td>+12.5</td><td>[+5.0, +19.7]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Polaris-4B</td><td>+28.3</td><td>[+18.8, +37.5]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs Qwen3-8B-AWQ</td><td>+1.7</td><td>[-7.4, +10.5]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-4B vs Thinking-2507</td><td>+8.3</td><td>[-1.6, +18.1]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-4B vs Polaris-4B</td><td>+24.2</td><td>[+15.3, +32.8]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Thinking-2507</td><td>+6.7</td><td>[-1.5, +14.5]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Polaris-4B</td><td>+22.5</td><td>[+13.9, +30.6]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Thinking-2507 vs Polaris-4B</td><td>+15.8</td><td>[+5.6, +25.0]</td><td><strong>真实差距</strong></td></tr>
+</tbody></table>
+<h2>aime25 两两比较（按 avg@k 降序前 6 名）</h2>
+<table><thead><tr><th>对比</th><th>avg@k 差 (pp)</th><th>95% CI (pp)</th><th>判定</th></tr></thead><tbody>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-4B</td><td>+1.7</td><td>[-5.9, +9.2]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-8B-AWQ</td><td>+4.2</td><td>[-1.6, +10.3]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Thinking-2507</td><td>+9.2</td><td>[+1.4, +16.3]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Polaris-4B</td><td>+30.0</td><td>[+19.1, +40.3]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs R1-0528-8B</td><td>+31.7</td><td>[+20.6, +42.6]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs Qwen3-8B-AWQ</td><td>+2.5</td><td>[-3.9, +8.3]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-4B vs Thinking-2507</td><td>+7.5</td><td>[+1.2, +14.5]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs Polaris-4B</td><td>+28.3</td><td>[+17.5, +38.2]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs R1-0528-8B</td><td>+30.0</td><td>[+20.6, +38.9]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Thinking-2507</td><td>+5.0</td><td>[-1.5, +11.8]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Polaris-4B</td><td>+25.8</td><td>[+15.8, +35.5]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs R1-0528-8B</td><td>+27.5</td><td>[+17.1, +37.5]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Thinking-2507 vs Polaris-4B</td><td>+20.8</td><td>[+10.0, +30.9]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Thinking-2507 vs R1-0528-8B</td><td>+22.5</td><td>[+12.5, +31.6]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Polaris-4B vs R1-0528-8B</td><td>+1.7</td><td>[-5.9, +9.2]</td><td><strong>噪声（不可分）</strong></td></tr>
+</tbody></table>
+<h2>aime24+25 合并池（60 题，双卷池化提分辨率）</h2>
+<table><thead><tr><th>对比</th><th>avg@k 差 (pp)</th><th>95% CI (pp)</th><th>判定</th></tr></thead><tbody>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-4B</td><td>+2.9</td><td>[-2.6, +8.6]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Qwen3-8B-AWQ</td><td>+5.0</td><td>[+0.7, +9.5]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Thinking-2507</td><td>+10.8</td><td>[+5.5, +16.0]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs Polaris-4B</td><td>+29.2</td><td>[+22.1, +36.3]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ vs R1-0528-8B</td><td>+32.1</td><td>[+25.0, +39.3]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs Qwen3-8B-AWQ</td><td>+2.1</td><td>[-3.5, +7.4]</td><td><strong>噪声（不可分）</strong></td></tr>
+<tr><td>Qwen3-4B vs Thinking-2507</td><td>+7.9</td><td>[+1.9, +14.0]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs Polaris-4B</td><td>+26.2</td><td>[+19.4, +32.9]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-4B vs R1-0528-8B</td><td>+29.2</td><td>[+22.4, +35.7]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Thinking-2507</td><td>+5.8</td><td>[+0.6, +11.0]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs Polaris-4B</td><td>+24.2</td><td>[+17.6, +30.6]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ vs R1-0528-8B</td><td>+27.1</td><td>[+20.3, +33.8]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Thinking-2507 vs Polaris-4B</td><td>+18.3</td><td>[+11.2, +25.0]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Thinking-2507 vs R1-0528-8B</td><td>+21.2</td><td>[+14.2, +28.1]</td><td><strong>真实差距</strong></td></tr>
+<tr><td>Polaris-4B vs R1-0528-8B</td><td>+2.9</td><td>[-1.9, +7.6]</td><td><strong>噪声（不可分）</strong></td></tr>
+</tbody></table>
+
+<h2>截断与失败模式（16K 预算的真实代价）</h2>
+<img src="../results/data_stats/20261022_truncation.png" alt="truncation decomposition">
+<h1>20261022 思考模式截断与失败模式（自动生成）</h1>
+<blockquote>生成时间 2026-10-23 08:01；扫描 <code>~/bench/results/r_*_think*.json</code> 全量（含今晚新样本）。</blockquote>
+<blockquote>长生成代理阈值：gen_len ≥ 48000 字符（约 12K+ token，逼近 14336 预算上限；gen_len 为字符数，~4 字符/token，</blockquote>
+<blockquote>属代理指标非精确 token 计数）。<code>错而长</code> = 答错且超阈值（大概率截断没写出 oxed{}）。</blockquote>
+<table><thead><tr><th>模型</th><th>覆盖 think 格子数</th><th>题次</th><th>平均acc</th><th>err率</th><th>长生成率</th><th>错而长率</th><th>中位 gen_len</th><th>p90</th><th>答对中位</th><th>答错中位</th></tr></thead><tbody>
+<tr><td>Qwen3.8-27B</td><td>7</td><td>1068</td><td>80.3%</td><td>0.0%</td><td>0.7%</td><td>0.5%</td><td>990</td><td>29338</td><td>875</td><td>2590</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>7</td><td>1263</td><td>79.7%</td><td>0.0%</td><td>0.4%</td><td>0.4%</td><td>4435</td><td>21557</td><td>3126</td><td>21238</td></tr>
+<tr><td>Qwen3-4B</td><td>7</td><td>1263</td><td>78.1%</td><td>0.0%</td><td>3.0%</td><td>2.8%</td><td>5692</td><td>35630</td><td>3422</td><td>24786</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>7</td><td>1263</td><td>78.0%</td><td>0.0%</td><td>1.0%</td><td>0.9%</td><td>4845</td><td>23655</td><td>3249</td><td>20864</td></tr>
+<tr><td>Thinking-2507</td><td>7</td><td>1263</td><td>76.2%</td><td>0.0%</td><td>1.1%</td><td>1.1%</td><td>2973</td><td>34184</td><td>1787</td><td>30968</td></tr>
+<tr><td>K2-Horizon-7B</td><td>7</td><td>1113</td><td>75.7%</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>1998</td><td>24913</td><td>1732</td><td>7241</td></tr>
+<tr><td>Skywork-OR1-Math</td><td>7</td><td>1083</td><td>73.9%</td><td>0.2%</td><td>0.0%</td><td>0.0%</td><td>1886</td><td>5987</td><td>1338</td><td>5748</td></tr>
+<tr><td>Qwen3.5-4B</td><td>7</td><td>1083</td><td>69.5%</td><td>0.0%</td><td>2.1%</td><td>2.0%</td><td>12202</td><td>35174</td><td>7095</td><td>31500</td></tr>
+<tr><td>Polaris-4B</td><td>7</td><td>1263</td><td>68.8%</td><td>0.3%</td><td>3.5%</td><td>3.5%</td><td>7196</td><td>38075</td><td>3284</td><td>21840</td></tr>
+<tr><td>R1-0528-8B</td><td>7</td><td>1263</td><td>66.5%</td><td>0.0%</td><td>3.5%</td><td>3.3%</td><td>5252</td><td>41043</td><td>1936</td><td>35195</td></tr>
+<tr><td>Phi-4R-plus</td><td>7</td><td>1083</td><td>62.3%</td><td>0.0%</td><td>7.9%</td><td>7.8%</td><td>11382</td><td>45756</td><td>7642</td><td>38615</td></tr>
+<tr><td>Qwen3.5-9B</td><td>7</td><td>1083</td><td>57.4%</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>14659</td><td>24238</td><td>6669</td><td>20687</td></tr>
+<tr><td>ChatGLM3-6B</td><td>7</td><td>1083</td><td>35.8%</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>564</td><td>1981</td><td>203</td><td>869</td></tr>
+<tr><td>354b</td><td>1</td><td>60</td><td>28.3%</td><td>0.0%</td><td>38.3%</td><td>30.0%</td><td>33664</td><td>89627</td><td>25775</td><td>39471</td></tr>
+<tr><td>DeepScaleR-1.5B</td><td>1</td><td>30</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>9844</td><td>21774</td><td>0</td><td>9844</td></tr>
+</tbody></table>
+<h2>分任务明细（仅长生成率 ≥10% 或 err ≥5% 的格子）</h2>
+<table><thead><tr><th>模型</th><th>任务</th><th>n</th><th>acc</th><th>err</th><th>长生成</th><th>中位</th><th>p90</th></tr></thead><tbody>
+<tr><td>354b</td><td>aime24</td><td>30</td><td>36.7%</td><td>0</td><td>23 (77%)</td><td>64869</td><td>111838</td></tr>
+<tr><td>Phi-4R-plus</td><td>aime24</td><td>30</td><td>3.3%</td><td>0</td><td>17 (57%)</td><td>48940</td><td>65581</td></tr>
+<tr><td>Phi-4R-plus</td><td>aime22_24</td><td>90</td><td>6.7%</td><td>0</td><td>45 (50%)</td><td>48077</td><td>61431</td></tr>
+<tr><td>Phi-4R-plus</td><td>aime25</td><td>30</td><td>3.3%</td><td>0</td><td>12 (40%)</td><td>46448</td><td>59915</td></tr>
+<tr><td>Polaris-4B</td><td>aime22_24</td><td>90</td><td>25.6%</td><td>0</td><td>13 (14%)</td><td>23173</td><td>53074</td></tr>
+<tr><td>Polaris-4B</td><td>aime25</td><td>30</td><td>26.7%</td><td>0</td><td>4 (13%)</td><td>35899</td><td>50808</td></tr>
+<tr><td>Polaris-4B</td><td>aime24</td><td>30</td><td>36.7%</td><td>0</td><td>3 (10%)</td><td>22341</td><td>52271</td></tr>
+<tr><td>Qwen3-4B</td><td>aime24</td><td>30</td><td>63.3%</td><td>0</td><td>4 (13%)</td><td>21638</td><td>53740</td></tr>
+<tr><td>Qwen3-4B</td><td>aime22_24</td><td>90</td><td>50.0%</td><td>0</td><td>9 (10%)</td><td>23800</td><td>48746</td></tr>
+<tr><td>Qwen3-4B</td><td>aime25</td><td>30</td><td>43.3%</td><td>0</td><td>3 (10%)</td><td>36995</td><td>51989</td></tr>
+<tr><td>R1-0528-8B</td><td>aime24</td><td>30</td><td>26.7%</td><td>0</td><td>4 (13%)</td><td>36480</td><td>51631</td></tr>
+<tr><td>R1-0528-8B</td><td>aime25</td><td>30</td><td>16.7%</td><td>0</td><td>4 (13%)</td><td>38297</td><td>53185</td></tr>
+</tbody></table>
+
+<h2>题目级采样稳定性（"掷硬币题"）</h2>
+<h1>20261022 题目级采样稳定性（自动生成，勿手改）</h1>
+<blockquote>生成时间 2026-10-23 08:00。翻转 = 同一题在 k 次采样中既对又错；</blockquote>
+<blockquote>稳对 = k 次全对；稳错 = k 次全错。"掷硬币题"比例越高，单次跑分越不可信。</blockquote>
+<h2>aime24</h2>
+<table><thead><tr><th>模型</th><th>k</th><th>题数</th><th>稳对</th><th>翻转</th><th>稳错</th><th>翻转率</th><th>单次跑分最多虚报/漏报</th></tr></thead><tbody>
+<tr><td>Qwen3-4B</td><td>4</td><td>30</td><td>11</td><td>12</td><td>7</td><td>40%</td><td>±5.0pp</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>4</td><td>30</td><td>13</td><td>10</td><td>7</td><td>33%</td><td>±10.0pp</td></tr>
+<tr><td>K2-Horizon-7B</td><td>2</td><td>30</td><td>15</td><td>8</td><td>7</td><td>27%</td><td>±3.3pp</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>4</td><td>30</td><td>13</td><td>7</td><td>10</td><td>23%</td><td>±8.3pp</td></tr>
+<tr><td>R1-0528-8B</td><td>4</td><td>30</td><td>6</td><td>6</td><td>18</td><td>20%</td><td>±3.3pp</td></tr>
+<tr><td>Thinking-2507</td><td>4</td><td>30</td><td>13</td><td>5</td><td>12</td><td>17%</td><td>±1.7pp</td></tr>
+<tr><td>Polaris-4B</td><td>4</td><td>30</td><td>7</td><td>5</td><td>18</td><td>17%</td><td>±3.3pp</td></tr>
+</tbody></table>
+<h2>aime25</h2>
+<table><thead><tr><th>模型</th><th>k</th><th>题数</th><th>稳对</th><th>翻转</th><th>稳错</th><th>翻转率</th><th>单次跑分最多虚报/漏报</th></tr></thead><tbody>
+<tr><td>Qwen3-8B-AWQ</td><td>4</td><td>30</td><td>9</td><td>11</td><td>10</td><td>37%</td><td>±5.0pp</td></tr>
+<tr><td>Qwen3-4B</td><td>4</td><td>30</td><td>10</td><td>11</td><td>9</td><td>37%</td><td>±6.7pp</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>4</td><td>30</td><td>10</td><td>10</td><td>10</td><td>33%</td><td>±6.7pp</td></tr>
+<tr><td>Thinking-2507</td><td>4</td><td>30</td><td>10</td><td>4</td><td>16</td><td>13%</td><td>±5.0pp</td></tr>
+<tr><td>R1-0528-8B</td><td>4</td><td>30</td><td>4</td><td>4</td><td>22</td><td>13%</td><td>±3.3pp</td></tr>
+<tr><td>Polaris-4B</td><td>4</td><td>30</td><td>5</td><td>4</td><td>21</td><td>13%</td><td>±5.0pp</td></tr>
+</tbody></table>
+<h2>高频翻转题（被 ≥2 个模型翻转的题号，翻转越多越是"边界题"）</h2>
+<li><strong>aime24</strong>：aime24-14(×6)、aime24-10(×4)、aime24-18(×4)、aime24-5(×4)、aime24-27(×4)、aime24-4(×4)、aime24-25(×3)、aime24-17(×3)、aime24-23(×3)、aime24-16(×3)、aime24-22(×2)、aime24-6(×2)、aime24-8(×2)</li>
+<li><strong>aime25</strong>：aime25-4(×4)、aime25-26(×3)、aime25-8(×3)、aime25-28(×3)、aime25-24(×3)、aime25-23(×3)、aime25-20(×3)、aime25-6(×2)、aime25-22(×2)、aime25-25(×2)、aime25-13(×2)、aime25-11(×2)、aime25-18(×2)、aime25-21(×2)、aime25-1(×2)</li>
+<li>解读：翻转题集中在少数"边界难度"题目上；这些题的对错基本由采样运气（思维链走到哪条岔路）决定。模型间 avg@k 差距小于翻转率时，排名无意义——与 bootstrap CI 结论互为印证。</li>
+
+<h2>DeepScaleR-1.5B 0/30 悬案判决</h2>
+<p>DeepScaleR 三配置探针结果（aime24）：</p><table><thead><tr><th>配置</th><th>acc</th><th>n</th></tr></thead><tbody><tr><td>chat + temp0.6/top_p0.95（官方卡参数）</td><td>0.0%</td><td>30</td></tr><tr><td>completions + &lt;think&gt; 预填 + 采样</td><td>0.0%</td><td>30</td></tr><tr><td>chat 贪心（对照）</td><td>0.0%</td><td>30</td></tr></tbody></table><p><strong>判决：0/30 是模型真实水平，非模板/评测 bug。</strong>三配置（官方采样 t0.6/p0.95、&lt;think&gt; 预填 completions、贪心对照）全部 0/30；零请求错误；29~30/30 答案提取成功（提取器正常）；生成长度中位 ~2 万字符（确实在长思考）；错误答案形态真实（小数字、贪心下的数字重复循环 <code>111111111111111111</code>、变量碎片）。1.5B@16K 在 AIME 的水平 ≈ 0%，与其论文 AIME24 pass@1=2.35%（30 题期望 0.7 题）一致——README 中"疑似模板缺 think 预填"的猜测应撤销。</p>
+
+<h2>方法与复现</h2>
+<ul>
+<li>协议与 13×7 矩阵完全一致：思考模式 + 官方采样（temp=1.0, top_p=0.95, top_k=20, pp=1.5）、
+16K ctx、max_tokens 14336（14B 为 15000/conc 8；K2 NF4 10240；27B llama.cpp 单 slot 14000）。</li>
+<li>样本命名 r_&lt;tag&gt;_&lt;task&gt;_think_s&lt;k&gt;.json；判分同 bench.py（oxed 提取 + 数值/分数/sympy 等价）。</li>
+<li>分析脚本：<code>analyze_night_var.py</code>（矩阵+M2）、<code>plot_night_forest.py</code>（M3/M4）、
+<code>analyze_truncation.py</code>（M5）、<code>report_night.py</code>（本页）。</li>
+<li>队列脚本：<code>code/eval/night_var_20261022.sh</code>（断点续跑/截止预算，作业清单见
+<code>docs/20261022_night_log.md</code>）。</li>
+</ul>
+<footer>Local LLM repo · 2026-10-23 morning wrap regenerates final numbers · uncommitted by design</footer>
+</body></html>

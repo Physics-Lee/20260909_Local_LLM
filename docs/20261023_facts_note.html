@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>20261023 知识/事实性基准夜报</title>
+<style>
+body{font-family:"Microsoft YaHei",system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#1a1a1a;line-height:1.65;background:#fcfcfc}
+h1{font-size:1.6em;border-bottom:3px solid #8c510a;padding-bottom:8px}
+h2{font-size:1.25em;color:#8c510a;margin-top:1.8em}
+table{border-collapse:collapse;margin:12px 0;font-size:0.92em;width:100%}
+th,td{border:1px solid #ccc;padding:5px 9px;text-align:left}
+th{background:#e8e0d0} tr:nth-child(even){background:#f6f3ec}
+blockquote{border-left:4px solid #8c510a;margin:8px 0;padding:4px 14px;background:#f7f2e7;color:#333}
+code{background:#eee;padding:1px 4px;border-radius:3px}
+.tldr{background:#fff8e1;border:1px solid #e0c96a;padding:10px 16px;border-radius:6px}
+footer{color:#777;font-size:0.85em;margin-top:40px;border-top:1px solid #ddd;padding-top:8px}
+</style></head><body>
+<h1>本地舰队的知识底色 —— SimpleQA / 中文-SimpleQA / MMLU-Pro 报告</h1>
+<blockquote>64 小时自主任务（16+24+24）产物。13 模型数学矩阵之外的第三个维度：事实性记忆与知识广度。
+范围：SimpleQA-EN / 中文-SimpleQA / MMLU-Pro 选择题 + MMLU 填空版（再认 vs 回忆）。
+gpt-oss-20b（16GB 判定装不下，证据 eng2_gptoss_a1/a2.log）与 Ornith-1.5-9B（需新 llama.cpp）本轮封存。
+本页由 <code>code/eval/report_facts.py</code> 于 2026-10-26 21:35 自动生成。</blockquote>
+<h2>结论速览</h2>
+<div class="tldr"><ul>
+<li><strong>SimpleQA-EN</strong> 前三：Qwen3-14B-AWQ 3.4%、Qwen3.5-4B 2.5%、Qwen3-8B-AWQ 1.9%。</li><li><strong>Chinese-SimpleQA</strong> 前三：Qwen3.5-4B 28.2%、Qwen3-14B-AWQ 16.5%、Qwen3-8B-AWQ 14.7%。</li><li><strong>MMLU-Pro</strong> 前三：Qwen3.8-27B 63.2%、R1-0528-8B 51.6%、Qwen3-14B-AWQ 51.0%。</li><li><strong>语言偏科之最</strong>：Qwen3.5-4B 中文 strict 28.2% vs 英文 2.5%（差 +25.7pp）。</li><li><strong>啰嗦惩罚之最</strong>：Thinking-2507 中文 strict→loose 提升 +42.9pp（0.0%→42.9%，知识在、格式错）。</li><li><strong>再认-回忆差之最</strong>：Qwen3.8-27B 选择题 63.2% vs 填空 loose 10.3%（+52.9pp，认得出写不出）。</li>
+<li>覆盖 8 个模型 × 3 基准（子采样口径，旗舰另跑全量）。</li>
+<li>与数学维度的交叉解读见各表；注意 strict/loose 差 = 表述不精确，尝试率低 = 爱答"不知道"（保守幻觉策略）。</li>
+</ul></div>
+<h1>20261023 知识/事实性基准矩阵（自动生成，勿手改）</h1>
+<blockquote>生成时间 2026-10-26 21:35；来源 ~/bench/results/r_*_{sqaen,csqa,mmlu}*.json。</blockquote>
+<blockquote>strict=归一化精确匹配（MMLU 为字母）；loose=金标包含于回答（仅 SimpleQA 类有意义）；</blockquote>
+<blockquote>尝试率=非空且回答非拒答比例（SimpleQA 口径里的 attempted，低尝试率=爱说不知道）.</blockquote>
+<h2>SimpleQA-EN</h2>
+<table><thead><tr><th>模型</th><th>n</th><th>strict</th><th>loose</th><th>尝试率</th><th>err</th></tr></thead><tbody>
+<tr><td>Qwen3-14B-AWQ</td><td>1500</td><td><strong>3.4%</strong></td><td>4.1%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3.5-4B</td><td>1500</td><td><strong>2.5%</strong></td><td>2.7%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>1500</td><td><strong>1.9%</strong></td><td>2.5%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-4B</td><td>1500</td><td><strong>1.6%</strong></td><td>2.8%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Polaris-4B</td><td>1500</td><td><strong>1.5%</strong></td><td>3.1%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>R1-0528-8B</td><td>1500</td><td><strong>0.0%</strong></td><td>6.4%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Thinking-2507</td><td>1500</td><td><strong>0.0%</strong></td><td>8.7%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3.8-27B</td><td>1500</td><td><strong>0.0%</strong></td><td>4.3%</td><td>100%</td><td>0.0%</td></tr>
+</tbody></table>
+<h2>Chinese-SimpleQA</h2>
+<table><thead><tr><th>模型</th><th>n</th><th>strict</th><th>loose</th><th>尝试率</th><th>err</th></tr></thead><tbody>
+<tr><td>Qwen3.5-4B</td><td>1200</td><td><strong>28.2%</strong></td><td>34.4%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>1200</td><td><strong>16.5%</strong></td><td>23.5%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>1200</td><td><strong>14.7%</strong></td><td>18.2%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-4B</td><td>1200</td><td><strong>10.6%</strong></td><td>15.0%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Polaris-4B</td><td>1200</td><td><strong>9.9%</strong></td><td>14.8%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>R1-0528-8B</td><td>1200</td><td><strong>0.0%</strong></td><td>25.4%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Thinking-2507</td><td>1200</td><td><strong>0.0%</strong></td><td>42.9%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3.8-27B</td><td>1200</td><td><strong>0.0%</strong></td><td>30.8%</td><td>100%</td><td>0.0%</td></tr>
+</tbody></table>
+<h2>MMLU-Pro1000</h2>
+<table><thead><tr><th>模型</th><th>n</th><th>strict</th><th>loose</th><th>尝试率</th><th>err</th></tr></thead><tbody>
+<tr><td>Qwen3.8-27B</td><td>1000</td><td><strong>63.2%</strong></td><td>63.2%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>R1-0528-8B†</td><td>1000</td><td><strong>51.6%</strong></td><td>51.6%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>1000</td><td><strong>51.0%</strong></td><td>51.0%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3.5-4B</td><td>1000</td><td><strong>50.6%</strong></td><td>50.6%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>1000</td><td><strong>43.6%</strong></td><td>43.6%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Polaris-4B</td><td>1000</td><td><strong>42.3%</strong></td><td>42.3%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Qwen3-4B</td><td>1000</td><td><strong>41.4%</strong></td><td>41.4%</td><td>100%</td><td>0.0%</td></tr>
+<tr><td>Thinking-2507†</td><td>1000</td><td><strong>37.6%</strong></td><td>37.6%</td><td>100%</td><td>0.0%</td></tr>
+</tbody></table>
+<blockquote>† = 2026-10-26 晚用修复版字母提取（bench_facts2：剥 &lt;think&gt;/标记词/末字母）重测；原版取首字母被思考文本污染（≈随机 10% 瞎猜基线）。</blockquote>
+<h2>再认 vs 回忆（同题双模式：选择题 vs 填空，幻觉倾向量化）</h2>
+<table><thead><tr><th>模型</th><th>选择题 strict</th><th>填空 strict</th><th>填空 loose</th><th>再认-回忆差(以loose计)</th></tr></thead><tbody>
+<tr><td>Qwen3.8-27B</td><td>63.2%</td><td>0.0%</td><td>10.3%</td><td><strong>+52.9pp</strong></td></tr>
+<tr><td>R1-0528-8B</td><td>51.6%</td><td>0.0%</td><td>13.3%</td><td><strong>+38.3pp</strong></td></tr>
+<tr><td>Qwen3-14B-AWQ</td><td>51.0%</td><td>6.1%</td><td>9.2%</td><td><strong>+41.8pp</strong></td></tr>
+<tr><td>Qwen3.5-4B</td><td>50.6%</td><td>6.5%</td><td>7.4%</td><td><strong>+43.2pp</strong></td></tr>
+<tr><td>Qwen3-8B-AWQ</td><td>43.6%</td><td>5.2%</td><td>7.3%</td><td><strong>+36.3pp</strong></td></tr>
+<tr><td>Polaris-4B</td><td>42.3%</td><td>2.6%</td><td>10.5%</td><td><strong>+31.8pp</strong></td></tr>
+<tr><td>Qwen3-4B</td><td>41.4%</td><td>2.4%</td><td>9.1%</td><td><strong>+32.3pp</strong></td></tr>
+<tr><td>Thinking-2507</td><td>37.6%</td><td>0.0%</td><td>15.0%</td><td><strong>+22.6pp</strong></td></tr>
+</tbody></table>
+<li>差值大 = 认得出但写不出/爱编（生成端幻觉倾向）；差值小 = 知识 retrieval 一致。</li>
+<li>注意：填空判分比选择题严格（选项文本精确/包含匹配 vs 单字母），差值天然偏正，</li>
+<p>模型间相对比较比绝对值更有意义。</p>
+<h2>Chinese-SimpleQA 分主题 strict（全模型合计，找集体短板）</h2>
+<table><thead><tr><th>主题</th><th>平均strict</th><th>题次</th></tr></thead><tbody>
+<tr><td>生活、艺术与文化</td><td>8%</td><td>1600</td></tr>
+<tr><td>人文与社会科学</td><td>9%</td><td>1600</td></tr>
+<tr><td>社会</td><td>9%</td><td>1592</td></tr>
+<tr><td>工程、技术与应用科学</td><td>11%</td><td>1544</td></tr>
+<tr><td>自然与自然科学</td><td>11%</td><td>1592</td></tr>
+<tr><td>中华文化</td><td>12%</td><td>1600</td></tr>
+</tbody></table>
+<h2>方法与复现</h2>
+<ul>
+<li>子采样：SimpleQA-EN 1500/4321（按主题分层）、中文-SimpleQA 1200/3000（按大类分层）、MMLU-Pro 1000/12032（按学科分层），seed=42（<code>code/eval/prep_facts.py</code>）。</li>
+<li>协议：贪心解码（思考专精模型 t0.6/p0.95）、max_tokens 640（MCQ 2048）、判分 <code>code/eval/bench_facts.py</code>（EN/ZH 归一化 + 金标包含；MMLU 字母提取）。</li>
+<li>结果文件 r_&lt;tag&gt;_{sqaen,csqa,mmlu}.json；新模型路径 ~/models/gpt-oss-20b、~/models/ornith-1.5-9b。</li>
+</ul>
+<footer>Local LLM repo · nightly auto-regenerated · uncommitted by design</footer>
+</body></html>
