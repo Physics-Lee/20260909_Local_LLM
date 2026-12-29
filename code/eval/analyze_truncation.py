@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 TASK_RE = re.compile(r"^(.+?)_(aime22_24|aime22|aime23|aime24|aime25|aime26|amc83|math250|cmath300|gsm8k300|olymp250|omni250|svamp300)$")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RES = "//wsl.localhost/Ubuntu/home/ubuntu/bench/results"
+RES = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
 OUT_MD = os.path.join(ROOT, "results", "data_stats", "20261022_truncation.md")
 OUT_PNG = os.path.join(ROOT, "results", "data_stats", "20261022_truncation.png")
 

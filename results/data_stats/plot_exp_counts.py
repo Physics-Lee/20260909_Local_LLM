@@ -13,7 +13,7 @@ for name in ("Microsoft YaHei", "SimHei"):
         break
 plt.rcParams["axes.unicode_minus"] = False
 
-RESULTS = "//wsl.localhost/Ubuntu/home/ubuntu/bench/results"
+RESULTS = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
 
 # 模型 key（文件名前缀，含下划线的排前面避免误匹配）→ 显示名
 MODELS = {

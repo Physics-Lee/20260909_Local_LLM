@@ -12,7 +12,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DS = os.path.join(ROOT, "results", "data_stats")
 OUT = os.path.join(ROOT, "docs", "20261022_aime_variance_note.html")
-RES = "//wsl.localhost/Ubuntu/home/ubuntu/bench/results"
+RES = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
 
 NAMES = {"q3_4b": "Qwen3-4B", "8b": "Qwen3-8B-AWQ", "q34bt": "Thinking-2507",
          "14b": "Qwen3-14B-AWQ", "pol4": "Polaris-4B", "r18b": "R1-0528-8B",

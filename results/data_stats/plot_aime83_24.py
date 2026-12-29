@@ -1,5 +1,5 @@
 """aime83_24.jsonl 每年题数条形图。数据源: ~/bench/tasks/aime83_24.jsonl (id 内嵌年份)。"""
-import json, re
+import json, os, re
 from collections import Counter
 import matplotlib
 matplotlib.use("Agg")
@@ -13,7 +13,8 @@ for name in ("Microsoft YaHei", "SimHei"):
 plt.rcParams["axes.unicode_minus"] = False
 
 counts = Counter()
-with open("//wsl.localhost/Ubuntu/home/ubuntu/bench/tasks/aime83_24.jsonl", encoding="utf-8") as f:
+RESULTS = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
+with open(os.path.join(os.path.dirname(RESULTS), "tasks", "aime83_24.jsonl"), encoding="utf-8") as f:
     for line in f:
         y = int(re.match(r'aime83_24-(\d{4})-', json.loads(line)["id"]).group(1))
         counts[y] += 1

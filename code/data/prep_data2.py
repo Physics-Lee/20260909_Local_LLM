@@ -1,8 +1,8 @@
-import json, random
+import json, os, random
 import pandas as pd
 
 PROMPT = "请解决以下数学问题，一步步推理，并把最终答案放在 \\boxed{{}} 中。\n\n{q}"
-B = "/home/ubuntu/bench"
+B = os.path.expanduser(os.environ.get("BENCH_HOME") or "/home/ubuntu/bench")
 
 def dump(name, rows):
     with open(f"{B}/tasks/{name}.jsonl", "w", encoding="utf-8") as f:

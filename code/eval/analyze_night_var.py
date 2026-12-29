@@ -11,7 +11,7 @@ import glob, json, os, re, sys
 from collections import defaultdict
 from datetime import datetime
 
-RES = "//wsl.localhost/Ubuntu/home/ubuntu/bench/results"
+RES = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_MD = os.path.join(ROOT, "results", "data_stats", "20261022_night_var_matrix.md")
 OUT_JSON = os.path.join(ROOT, "results", "data_stats", "20261022_night_pooled.json")

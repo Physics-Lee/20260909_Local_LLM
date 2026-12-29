@@ -4,12 +4,13 @@ Run INSIDE WSL vllm env: python prep_facts.py
 Outputs to ~/bench/tasks/: sqa_en.jsonl (full), sqa_en1500.jsonl, csqa.jsonl (full),
 csqa1200.jsonl, mmlupro1000.jsonl. Stratified subsampling seed=42.
 ASCII console output only."""
-import json, random
+import json, os, random
 from collections import defaultdict
 import pandas as pd
 
-RAW = "/home/ubuntu/bench/data_raw"
-OUT = "/home/ubuntu/bench/tasks"
+B = os.path.expanduser(os.environ.get("BENCH_HOME") or "/home/ubuntu/bench")
+RAW = f"{B}/data_raw"
+OUT = f"{B}/tasks"
 
 PROMPT_EN = ("Answer the following question with just the short final answer "
              "(a name, number, or date). Do not explain.\n\nQuestion: {q}\nAnswer:")

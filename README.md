@@ -2,6 +2,14 @@
 
 > 2026-09 构建完成。WSL2 Ubuntu 26.04 + 双推理引擎 + 数学评测流水线。
 
+**English summary** — A one-person lab notebook for running small open-weight LLMs on a 16 GB gaming laptop (RTX 4090 Laptop, Windows + WSL2, vLLM + llama.cpp). It is **not a framework** (use lm-evaluation-harness / OpenCompass / EvalScope for that); the reusable parts are the findings, the pitfalls, and a small path-free harness.
+
+- **Benchmark matrix**: 13 models × 7 math benchmarks × 2 decoding protocols (greedy / thinking), all on one machine — [greedy](results/data_stats/20261019_scores_greedy_13x7.png) · [think](results/data_stats/20261019_scores_think_13x7.png) (§六.6)
+- **Sampling-variance study**: most AIME gaps between top models are noise. Item-level bootstrap CIs, per-item flip rates, and a calibrated "±10 pp rule" — [significance](results/data_stats/20261022_significance.md) · [item stability](results/data_stats/20261022_item_stability.md) (§八)
+- **Factuality matrix**: 8 models on SimpleQA-EN / Chinese-SimpleQA / MMLU-Pro, plus a recognition-vs-recall (MCQ vs cloze) gap of 23–53 pp (§六.7)
+- **WSL2 pitfalls**: 9 hard-won gotchas for vLLM / llama.cpp on a 16 GB card (§四) and the full build log ([20260921 notes](docs/20260921_local_llm_benchmark_notes.html))
+- **Reusing**: `bench.py`, `bench_facts2.py`, `gvr_probe.py` take paths as arguments; set `BENCH_HOME` / `BENCH_RESULTS` to relocate data (§九). Numbers are 16K-context, avg@1 unless stated, AIME n=30 — **not comparable to public leaderboards**.
+
 ## 目录结构
 
 | 目录 | 内容 |
@@ -176,7 +184,16 @@ vllm serve <模型路径> --gpu-memory-utilization 0.85 --max-model-len 8192 --e
 - **ChatGLM3-6B 双协议均最弱**（transformers 5.16.1 兼容层 + NF4 + 无原生思考模式），其 think 列仅"带思考格式提示的采样"
 - **Qwen3.5-9B 思考 AMC83=16.9 异常低为实测值**（NF4 路线），与其贪心 67.5 反差大，疑量化+采样交互，未深究
 - **glm（ChatGLM3）思考 max_new=6144**：更大预算在本机 vGPU 上反复触发整批 CUDA abort（错误率 84-88% 的"中毒文件"即由此来），6144 为实证稳定上限
-- **AIME avg@1 波动**：同题集两次采样差距可达 13pp（Qwen3-4B AIME25 56.7→43.3）。方差样本（第二批 s2）：Qwen3-8B AIME24=60.0/AIME25=46.7、Qwen3-4B AIME24=56.7/AIME25=43.3、Thinking-2507 AIME24=50.0。**AIME 列 ±7pp 内的模型间差距应视为噪声**
+- **AIME avg@1 波动**：同题集两次采样差距可达 13pp（Qwen3-4B AIME25 56.7→43.3）。方差样本（第二批 s2）：Qwen3-8B AIME24=60.0/AIME25=46.7、Qwen3-4B AIME24=56.7/AIME25=43.3、Thinking-2507 AIME24=50.0。**AIME 列 ±7pp 内的模型间差距应视为噪声**（后续实测校准为 ~10pp，见八）
+
+### 六.7 事实性/知识基准（2026-10-26，8 模型 × 3 基准 + 填空对照）
+
+明细：`results/data_stats/20261023_facts_matrix.md`（HTML：`docs/20261023_facts_note.html`；跑批与排障全过程：`docs/20261023_night_log.md`）。三个基准均为分层抽样：SimpleQA-EN 1500 题、Chinese-SimpleQA 1200 题、MMLU-Pro 1000 题；判分 strict=归一化精确匹配，loose=金标包含于回答。
+
+- **英文事实精度全场覆没**：SimpleQA-EN strict 最高仅 3.4%（Qwen3-14B-AWQ），本地小模型与前沿差距巨大
+- **语言偏科极端案例**：Qwen3.5-4B 中文 SimpleQA strict 28.2% 断层第一（14B 为 16.5%），英文仅 2.5%
+- **再认 vs 回忆**：同批 MMLU-Pro 题去掉选项改填空（金标=正确选项文本），8 个模型全部下降 22.6–52.9pp——"选得对、写不出"；填空判分更严，差值只作模型间相对比较
+- **判分器教训**（比数字更重要）：思考模型跑选择题若"取首个 A–J 字母"，会被推理文本污染（代词 "I" 也落在 A–J 内）→ 两模型 10.2% ≈ 十选项瞎猜基线；修复版 `code/eval/bench_facts2.py`（剥 `<think>` 块 > 标记词后字母 > 末字母 > 首字母）重测为 51.6% / 37.6%（表中 †）。分析脚本的 glob `r_*_s*.json` 匹配不到 `_csqa`，中文节静默缺失两天才发现。**任何异常低或异常一致的分数，先查判分器，再怪模型。**
 
 ## 七、环境要点
 
@@ -184,3 +201,31 @@ vllm serve <模型路径> --gpu-memory-utilization 0.85 --max-model-len 8192 --e
 - CUDA 编译工具：vllm 环境内置 nvcc 13.0；llama.cpp 编译脚本 `code/services/build_llamacpp.sh`（`GGML_CUDA_NO_VMM=ON`）
 - conda/pip 源：清华；模型源：ModelScope（hf-mirror 不稳定）
 - 数据集下载走 `hf-mirror.com/datasets/<repo>/resolve/main/<file>`，直连 curl
+
+## 八、评测方法论：别被单次跑分骗了
+
+给想认真做小规模评测的人。以下结论全部来自 `results/data_stats/20261022_*`（自动生成，脚本在 `code/eval/`），完整叙述见 `docs/20261022_aime_variance_note.html`。它们与 MathArena 每题跑 4 次取平均、近年评测统计学文献的结论一致——这里的价值是**可复现、带代码、带原始数据**。
+
+1. **同题多采样，报 avg@k 而不是单次。** 同一模型同一题集，思考模式下两次采样可差 13pp；13 个 k≥2 组合的单次极差中位数 **10.0pp**（`20261022_night_var_matrix.md`）。**10pp 内的差距不下排名结论**（六.6 的"±7pp"是早期经验值，偏保守）。
+2. **两两比较要过 bootstrap。** 题目级重采样 10000 次，差值的 95% 区间不含 0 才算可信（`20261022_significance.md`）。AIME24 上 K2-Horizon-7B 比 Qwen3-14B 高 6.7pp，区间 [-2.8, +15.8]——噪声；合并 24+25 两卷 60 题能提高分辨率，但 Qwen3-14B vs Qwen3-4B 仍不可分（+2.9，[-2.6, +8.6]）。
+3. **看题目级翻转率。** 同一题 k 次采样既对又错 = "掷硬币题"。AIME24 上 Qwen3-4B 翻转率 40%、AIME25 上 37%（`20261022_item_stability.md`）；翻转集中在少数边界难度题，对错由思维链走到哪条岔路决定。模型间差距小于翻转率时，排名无意义。
+4. **截断要先排除。** 长思维链模型在 16K ctx 下大量顶满预算，AIME 只有官方口径（32–128K）的 1/3~1/2；`20261022_truncation.md` 用"错而长率"区分"不会做"与"没写完"。
+5. **思考模型的贪心列不是能力读数。** 贪心触发重复循环 + 小预算截断，普遍塌到 0（坑 6）；思考专精模型的"贪心"列应整列忽略。
+6. **怀疑判分器。** 见六.7 的两个教训：选择题用抗污染字母提取（`bench_facts2.py`），简答题同时报 strict/loose；换模型后分数"异常低"或"异常一致"，先验判分器。
+
+复现工具（全部路径无关或支持环境变量）：`code/eval/bench.py`（API 路线评测）→ `code/data/prep_avg4.py agg`（avg@k / pass@k）→ `analyze_night_var.py`（多采样聚合 + 方差）→ `plot_night_forest.py`（bootstrap CI + 两两显著性，读仓库内 `20261022_night_pooled.json`，离线可复现）→ `analyze_item_stability.py`（翻转率）→ `analyze_truncation.py`（截断）。
+
+## 九、路径约定与可复用脚本
+
+- **两侧布局**：推理在 WSL 内跑（用户 `ubuntu`，家目录 `/home/ubuntu`）；分析/画图在 Windows 侧跑，通过 UNC 路径 `//wsl.localhost/Ubuntu/home/ubuntu/...` 读 WSL 文件。**脚本里的 `/home/ubuntu` 就是 WSL 的 `$HOME`**，换机器时按你的发行版名/用户名替换。
+- **目录**：`~/bench/raw/`（原始数据集，`code/data/dl_*.sh` 下载）→ `~/bench/tasks/`（任务 jsonl，`prep_*.py` 生成）→ `~/bench/results/`（`r_<模型tag>_<任务>[_think[_s<k>]].json`）；模型在 `~/models/`；Python 环境在 `~/miniconda3/envs/vllm`。
+- **两个环境变量**，默认值即本机布局，不设就是原行为：
+  - `BENCH_HOME`（默认 `/home/ubuntu/bench`）：数据下载、`prep_*` 任务文件生成的根目录
+  - `BENCH_RESULTS`（默认 `//wsl.localhost/Ubuntu/home/ubuntu/bench/results`）：`analyze_*.py` / `plot_exp_counts.py` / `plot_aime83_24.py` 读结果的目录；分析你自己的结果时指向它即可，输出仍写回仓库 `results/data_stats/`。模型 tag 需在脚本顶部 `NAMES` 字典登记。
+- **可直接复用**（路径全由参数传入）：`code/eval/bench.py`（OpenAI 兼容 API 数学评测）、`bench_facts.py` / `bench_facts2.py`（事实性基准，后者为抗污染字母提取版）、`gvr_probe.py`（N 采样 + 自验证探针）、`bench_transformers_task.py`（transformers 直跑，支持 `--offset` 断点分块）、`plot_night_forest.py`、`analyze_item_stability.py`。
+- **个人运行记录**（含本机绝对路径与环境变量，按需修改再用）：`code/eval/run_*.sh`、`fill_*.sh`、`night*.sh`、`redo_*.sh`，`code/services/*.service` 与 `build_llamacpp.sh`；`code/arxiv/` 为一次性实验脚本存档，`results/arxiv/` 为杂散临时文件。
+- **换行符**：`.gitattributes` 强制 `*.sh` / `*.service` / `*.py` 为 LF——Windows 侧 `core.autocrlf=true` 会把 CRLF 写进工作区，bash 与 systemd 都会因此报错。
+
+## 许可
+
+代码与文档以 [MIT](LICENSE) 发布。模型权重与数据集不入库，各自遵循其原始许可（数据集来源与致谢见 `docs/20260928_dataset_credits_note.html`）。

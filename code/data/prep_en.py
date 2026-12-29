@@ -1,8 +1,8 @@
-import json
+import json, os
 
 ZH_PREFIX = "请解决以下数学问题，一步步推理，并把最终答案放在 \\boxed{} 中。\n\n"
 EN_PREFIX = "Solve the following math problem step by step, and put your final answer in \\boxed{}.\n\n"
-B = "/home/ubuntu/bench/tasks"
+B = os.path.join(os.path.expanduser(os.environ.get("BENCH_HOME") or "/home/ubuntu/bench"), "tasks")
 
 # English task files: rebuild from zh task files by swapping the instruction prefix
 pairs = [("gsm8k300", "gsm8k300"), ("math250", "math250"),

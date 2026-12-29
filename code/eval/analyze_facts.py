@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RES = "//wsl.localhost/Ubuntu/home/ubuntu/bench/results"
+RES = os.path.expanduser(os.environ.get("BENCH_RESULTS") or "//wsl.localhost/Ubuntu/home/ubuntu/bench/results")
 OUT_MD = os.path.join(ROOT, "results", "data_stats", "20261023_facts_matrix.md")
 OUT_JSON = os.path.join(ROOT, "results", "data_stats", "20261023_facts_pooled.json")
 
@@ -91,7 +91,7 @@ def main():
         md.append("")
     # topic breakdown for csqa (Chinese knowledge hot spots)
     try:
-        task_lines = open("//wsl.localhost/Ubuntu/home/ubuntu/bench/tasks/csqa1200.jsonl", encoding="utf-8").read().splitlines()
+        task_lines = open(os.path.join(os.path.dirname(RES), "tasks", "csqa1200.jsonl"), encoding="utf-8").read().splitlines()
         topics = {json.loads(l)["id"]: json.loads(l)["topic"] for l in task_lines}
         agg = defaultdict(lambda: [0, 0])
         for tag in rows:

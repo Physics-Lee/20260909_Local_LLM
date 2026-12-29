@@ -1,8 +1,9 @@
-import json
+import json, os
 
 # Build aime24 x4 repeats for avg@4 reproduction
-items = [json.loads(l) for l in open("/home/ubuntu/bench/tasks/aime24.jsonl", encoding="utf-8")]
-with open("/home/ubuntu/bench/tasks/aime24_x4.jsonl", "w", encoding="utf-8") as f:
+T = os.path.expanduser(os.environ.get("BENCH_HOME") or "/home/ubuntu/bench") + "/tasks"
+items = [json.loads(l) for l in open(f"{T}/aime24.jsonl", encoding="utf-8")]
+with open(f"{T}/aime24_x4.jsonl", "w", encoding="utf-8") as f:
     for it in items:
         for k in range(4):
             r = dict(it); r["id"] = f"{it['id']}-r{k}"

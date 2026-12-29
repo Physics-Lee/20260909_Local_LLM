@@ -3,12 +3,13 @@
 mmlupro1000.jsonl but no options shown; gold = text of the correct option.
 Enables recognition(MCQ) vs recall(cloze) comparison per model.
 Run inside WSL vllm env. ASCII console only."""
-import json
+import json, os
 import pandas as pd
 
-RAW = "/home/ubuntu/bench/data_raw/mmlupro.parquet"
-SRC = "/home/ubuntu/bench/tasks/mmlupro1000.jsonl"
-OUT = "/home/ubuntu/bench/tasks/mmlu_cloze1000.jsonl"
+B = os.path.expanduser(os.environ.get("BENCH_HOME") or "/home/ubuntu/bench")
+RAW = f"{B}/data_raw/mmlupro.parquet"
+SRC = f"{B}/tasks/mmlupro1000.jsonl"
+OUT = f"{B}/tasks/mmlu_cloze1000.jsonl"
 
 PROMPT = ("Answer the following question with just the short final answer "
           "(no options, no explanation).\n\nQuestion: {q}\nAnswer:")

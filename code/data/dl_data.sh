@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-mkdir -p /home/ubuntu/bench/raw && cd /home/ubuntu/bench/raw
+D="${BENCH_HOME:-$HOME/bench}/raw"   # WSL side; override BENCH_HOME to relocate
+mkdir -p "$D" && cd "$D"
 B=https://hf-mirror.com/datasets
 curl -sL --max-time 300 "$B/openai/gsm8k/resolve/main/main/test-00000-of-00001.parquet" -o gsm8k.parquet
 curl -sL --max-time 300 "$B/HuggingFaceH4/MATH-500/resolve/main/test.jsonl" -o math500.jsonl
